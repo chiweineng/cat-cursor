@@ -39,15 +39,22 @@ final class Model: ObservableObject {
     func edit(_ change: (inout Style) -> Void) {
         var s = current; let old = s; change(&s)
         guard s != old else { return }
-        if s.isBuiltin { s.id = UUID().uuidString; if s.name == old.name { s.name = "My \(old.name)" }; custom.append(s); selected = s.id }
+        if s.isBuiltin { s.id = UUID().uuidString; if s.name == old.name { s.name = "我的\(old.name)" }; custom.append(s); selected = s.id }
         else if let i = custom.firstIndex(where: { $0.id == s.id }) { custom[i] = s; changed() }
     }
     func add(_ s: Style) { custom.append(s); selected = s.id }
-    func duplicate() { var s = current; s.id = UUID().uuidString; s.name = "My \(s.name.replacingOccurrences(of: "My ", with: ""))"; add(s) }
+    func duplicate() {
+        var s = current; s.id = UUID().uuidString
+        var baseName = s.name
+        while baseName.hasPrefix("我的") || baseName.hasPrefix("My ") {
+            baseName = baseName.hasPrefix("我的") ? String(baseName.dropFirst(2)) : String(baseName.dropFirst(3))
+        }
+        s.name = "我的\(baseName)"; add(s)
+    }
     func remove(_ s: Style) { custom.removeAll { $0.id == s.id }; if selected == s.id { selected = "midnight" } }
 
     func choosePicture() {
-        let p = NSOpenPanel(); p.allowedContentTypes = [.png, .jpeg, .gif, .webP, .heic, .tiff]; p.message = "Pick a picture. A PNG with a transparent background looks best."
+        let p = NSOpenPanel(); p.allowedContentTypes = [.png, .jpeg, .gif, .webP, .heic, .tiff]; p.message = "请选择一张图片（透明背景的 PNG 效果最佳）"
         guard p.runModal() == .OK, let u = p.url else { return }
         let name = UUID().uuidString + "." + u.pathExtension
         do { try FileManager.default.copyItem(at: u, to: Store.folder.appendingPathComponent(name)); edit { $0.animal = .picture; $0.imageFile = name } }

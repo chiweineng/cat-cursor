@@ -7,7 +7,7 @@ enum EyeMode { open = 0, happy = 1, closed = 2, dizzy = 3 }
 
 static class Acts
 {
-    public static readonly string[] Labels = { "Idle", "Walk", "Run", "Sit", "Loading", "Sleep", "Wake up", "Left paw", "Right paw", "Both paws", "Drag", "Spin and fall", "Purr and turn", "Stretch", "Talk", "Roll" };
+    public static readonly string[] Labels = { "待机", "散步", "奔跑", "坐下", "加载中", "睡觉", "醒来", "左爪轻拍", "右爪轻拍", "双爪齐拍", "拖拽", "晕倒打转", "呼噜转圈", "伸懒腰", "叫一声", "打滚" };
     /// Length of one play; null = lasts as long as the situation does.
     public static float? Duration(this Act a)
     {

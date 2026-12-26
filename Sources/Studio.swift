@@ -95,10 +95,10 @@ struct Studio: View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Image(nsImage: Still.head(model.current, px: 64).map { NSImage(cgImage: $0, size: NSSize(width: 32, height: 32)) } ?? NSImage()).accessibilityHidden(true)
-                Text("Cat Cursor").font(.system(size: 17, weight: .bold))
+                Text("猫咪光标").font(.system(size: 17, weight: .bold))
                 Spacer()
-                Toggle(isOn: $model.enabled) { Text(model.enabled ? "On" : "Off").font(.system(size: 13, weight: .semibold)) }.toggleStyle(.switch).tint(gold)
-                    .accessibilityLabel("Cat cursor")
+                Toggle(isOn: $model.enabled) { Text(model.enabled ? "开启" : "关闭").font(.system(size: 13, weight: .semibold)) }.toggleStyle(.switch).tint(gold)
+                    .accessibilityLabel("猫咪光标开关")
             }.padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 6)
 
             HStack(alignment: .top, spacing: 18) {
@@ -109,15 +109,15 @@ struct Studio: View {
                             StageView(stage: stage, model: model).frame(width: 436, height: 400).offset(y: -20)
                         }.frame(maxWidth: .infinity).frame(height: 326).clipped()
                         HStack(spacing: 6) {
-                            Text("Drag to turn").font(.system(size: 11)).foregroundStyle(.secondary)
-                            Button("Show bones") { stage.bones.toggle() }.buttonStyle(Pill(on: stage.bones)).disabled(model.current.animal == .picture)
+                            Text("拖动旋转").font(.system(size: 11)).foregroundStyle(.secondary)
+                            Button("显示骨骼") { stage.bones.toggle() }.buttonStyle(Pill(on: stage.bones)).disabled(model.current.animal == .picture)
                         }
                     }
                     Flow { ForEach(Act.allCases) { a in Button(a.label) { stage.play(a); model.sound(a) }.buttonStyle(Pill(on: stage.act == a)) } }
                 }.frame(maxWidth: .infinity)
 
                 VStack(spacing: 10) {
-                    Picker("", selection: $tab) { Text("Style").tag(0); Text("Cursor").tag(1) }.pickerStyle(.segmented).labelsHidden()
+                    Picker("", selection: $tab) { Text("外观样式").tag(0); Text("光标设置").tag(1) }.pickerStyle(.segmented).labelsHidden()
                     ScrollView { Group { if tab == 0 { StyleEditor(model: model) } else { CursorSettings(model: model) } }.padding(14) }
                         .background(RoundedRectangle(cornerRadius: 14).fill(card))
                 }.frame(width: 300)
@@ -126,19 +126,19 @@ struct Studio: View {
             gallery.padding(.top, 12)
         }
         .frame(minWidth: 860, minHeight: 690).background(page).preferredColorScheme(.light).tint(gold)
-        .confirmationDialog("Delete “\(confirmDelete?.name ?? "")”?", isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } })) {
-            Button("Delete style", role: .destructive) { if let s = confirmDelete { model.remove(s) }; confirmDelete = nil }
-        } message: { Text("You can't get it back.") }
+        .confirmationDialog("确定要删除“\(confirmDelete?.name ?? "")”吗？", isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } })) {
+            Button("删除样式", role: .destructive) { if let s = confirmDelete { model.remove(s) }; confirmDelete = nil }
+        } message: { Text("删除后无法恢复。") }
     }
 
     private var gallery: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
-                Text("Styles").font(.system(size: 13, weight: .bold))
+                Text("样式列表").font(.system(size: 13, weight: .bold))
                 Spacer()
-                Button("Surprise me") { model.add(.random()) }.buttonStyle(Pill())
-                Button("Copy this style") { model.duplicate() }.buttonStyle(Pill())
-                if !model.current.isBuiltin { Button("Delete") { confirmDelete = model.current }.buttonStyle(Pill()) }
+                Button("随机生成") { model.add(.random()) }.buttonStyle(Pill())
+                Button("复制当前样式") { model.duplicate() }.buttonStyle(Pill())
+                if !model.current.isBuiltin { Button("删除") { confirmDelete = model.current }.buttonStyle(Pill()) }
             }.padding(.horizontal, 20)
             ScrollViewReader { sc in
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -174,34 +174,34 @@ struct StyleEditor: View {
     var body: some View {
         let s = model.current, pic = s.animal == .picture
         VStack(alignment: .leading, spacing: 9) {
-            HStack { Text("Name"); TextField("Name", text: bind(\.name)).textFieldStyle(.roundedBorder) }
-            if s.isBuiltin { Text("Change anything to start your own copy.").font(.system(size: 11)).foregroundStyle(.secondary) }
-            Picker("Character", selection: Binding(get: { s.animal }, set: { a in model.edit { let old = $0.animal; if $0.word == old.word { $0.word = a.word }; $0.animal = a; if a == .fox { $0.fluff = 2.4 } else if old == .fox { $0.fluff = 1 } } })) { ForEach(Animal.allCases) { Text($0.label).tag($0) } }
+            HStack { Text("名称"); TextField("名称", text: bind(\.name)).textFieldStyle(.roundedBorder) }
+            if s.isBuiltin { Text("修改任意项将自动另存为你的专属样式。").font(.system(size: 11)).foregroundStyle(.secondary) }
+            Picker("角色类型", selection: Binding(get: { s.animal }, set: { a in model.edit { let old = $0.animal; if $0.word == old.word { $0.word = a.word }; $0.animal = a; if a == .fox { $0.fluff = 2.4 } else if old == .fox { $0.fluff = 1 } } })) { ForEach(Animal.allCases) { Text($0.label).tag($0) } }
             if pic {
-                HStack { Text("Emoji"); TextField("🐸", text: Binding(get: { s.emoji }, set: { v in model.edit { $0.emoji = v.last.map(String.init) ?? ""; $0.imageFile = nil } })).textFieldStyle(.roundedBorder).frame(width: 60); Spacer(); Button("Emoji list") { NSApp.orderFrontCharacterPalette(nil) } }
-                Button("Use my own picture…") { model.choosePicture() }
+                HStack { Text("表情符号"); TextField("🐸", text: Binding(get: { s.emoji }, set: { v in model.edit { $0.emoji = v.last.map(String.init) ?? ""; $0.imageFile = nil } })).textFieldStyle(.roundedBorder).frame(width: 60); Spacer(); Button("表情列表") { NSApp.orderFrontCharacterPalette(nil) } }
+                Button("使用自定义图片…") { model.choosePicture() }
             } else {
-                title("Coat")
-                Picker("Pattern", selection: bind(\.pattern)) { ForEach(Pattern.allCases) { Text($0.label).tag($0) } }
-                color("Main colour", \.fur)
-                if s.pattern != .solid || s.animal == .bear { color("Second colour", \.fur2) }
-                color("Inside of ears", \.inner)
-                title("Face")
-                color("Eyes", \.eye); color("Pupils", \.pupil)
-                slider("Eye size", \.eyeSize, 0.6...1.4); slider("Pupil size", \.pupilSize, 0.3...0.95)
-                if s.animal == .cat || s.animal == .bunny || s.animal == .bear { Toggle("Nose", isOn: bind(\.nose)) }
-                title("Shape")
-                slider("Body", \.chub, 0.8...1.35); slider("Head", \.head, 0.8...1.25); slider("Ears", \.ears, 0.5...1.5); slider("Tail", \.tail, 0.4...1.3)
-                if s.animal != .bunny && s.animal != .bear { slider("Tail fluff", \.fluff, 0.8...3) }
-                title("Extras")
-                Picker("Wearing", selection: bind(\.accessory)) { ForEach(Accessory.allCases) { Text($0.label).tag($0) } }
-                if s.accessory != .none || s.pattern.rawValue >= 6 { color("Its colour", \.accessoryColor) }
-                Picker("Power", selection: bind(\.power)) { ForEach(Power.allCases) { Text($0.label).tag($0) } }
+                title("毛色与花纹")
+                Picker("花纹", selection: bind(\.pattern)) { ForEach(Pattern.allCases) { Text($0.label).tag($0) } }
+                color("主毛色", \.fur)
+                if s.pattern != .solid || s.animal == .bear { color("辅毛色", \.fur2) }
+                color("耳廓内侧", \.inner)
+                title("面部")
+                color("眼睛颜色", \.eye); color("瞳孔颜色", \.pupil)
+                slider("眼睛大小", \.eyeSize, 0.6...1.4); slider("瞳孔大小", \.pupilSize, 0.3...0.95)
+                if s.animal == .cat || s.animal == .bunny || s.animal == .bear { Toggle("显示鼻子", isOn: bind(\.nose)) }
+                title("体型")
+                slider("胖瘦", \.chub, 0.8...1.35); slider("头部大小", \.head, 0.8...1.25); slider("耳朵大小", \.ears, 0.5...1.5); slider("尾巴长度", \.tail, 0.4...1.3)
+                if s.animal != .bunny && s.animal != .bear { slider("尾巴蓬松度", \.fluff, 0.8...3) }
+                title("配饰与超能力")
+                Picker("佩戴配饰", selection: bind(\.accessory)) { ForEach(Accessory.allCases) { Text($0.label).tag($0) } }
+                if s.accessory != .none || s.pattern.rawValue >= 6 { color("配饰颜色", \.accessoryColor) }
+                Picker("超能力", selection: bind(\.power)) { ForEach(Power.allCases) { Text($0.label).tag($0) } }
             }
-            title("Sticker")
-            color("Edge colour", \.outline); slider("Edge width", \.outlineWidth, 0...2)
-            HStack { Text("Says"); TextField("MEOW!", text: Binding(get: { s.word }, set: { v in model.edit { $0.word = String(v.prefix(10)) } })).textFieldStyle(.roundedBorder) }
-            color(s.power == .none ? "Hearts and stars" : "Power colour", \.accent)
+            title("贴纸与气泡")
+            color("描边颜色", \.outline); slider("描边粗细", \.outlineWidth, 0...2)
+            HStack { Text("叫声台词"); TextField("喵！", text: Binding(get: { s.word }, set: { v in model.edit { $0.word = String(v.prefix(10)) } })).textFieldStyle(.roundedBorder) }
+            color(s.power == .none ? "爱心与星星" : "特效颜色", \.accent)
         }.font(.system(size: 12.5)).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -210,23 +210,23 @@ struct CursorSettings: View {
     @ObservedObject var model: Model
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack { Text("Size").frame(width: 60, alignment: .leading); Slider(value: $model.size, in: 36...150).accessibilityLabel("Size") }
-            HStack { Text("Opacity").frame(width: 60, alignment: .leading); Slider(value: $model.opacity, in: 0.3...1).accessibilityLabel("Opacity") }
+            HStack { Text("大小").frame(width: 68, alignment: .leading); Slider(value: $model.size, in: 36...150).accessibilityLabel("大小") }
+            HStack { Text("不透明度").frame(width: 68, alignment: .leading); Slider(value: $model.opacity, in: 0.3...1).accessibilityLabel("不透明度") }
             Divider()
-            Toggle("Hide the normal arrow", isOn: $model.hidePointer)
-            Toggle("Show a dot where you click", isOn: $model.showDot).disabled(!model.hidePointer)
-            Toggle("Step aside while I type", isOn: $model.hideTyping)
-            Toggle("Nap when I'm away", isOn: $model.naps)
+            Toggle("隐藏系统默认箭头", isOn: $model.hidePointer)
+            Toggle("在点击位置显示小圆点", isOn: $model.showDot).disabled(!model.hidePointer)
+            Toggle("打字时自动避让", isOn: $model.hideTyping)
+            Toggle("长时间离开时自动打盹", isOn: $model.naps)
             Divider()
-            Toggle("Sound effects", isOn: Binding(get: { model.sounds }, set: { model.sounds = $0; model.sound(.meow) }))
-            HStack { Text("Volume").frame(width: 60, alignment: .leading); Slider(value: $model.soundVolume, in: 0.05...1) { if !$0 { model.sound(.meow) } }.accessibilityLabel("Sound effects volume") }.disabled(!model.sounds)
+            Toggle("开启音效", isOn: Binding(get: { model.sounds }, set: { model.sounds = $0; model.sound(.meow) }))
+            HStack { Text("音量").frame(width: 68, alignment: .leading); Slider(value: $model.soundVolume, in: 0.05...1) { if !$0 { model.sound(.meow) } }.accessibilityLabel("音效音量") }.disabled(!model.sounds)
             Divider()
-            Toggle("Open when I log in", isOn: Binding(get: { model.atLogin }, set: { model.atLogin = $0 }))
+            Toggle("开机自动启动", isOn: Binding(get: { model.atLogin }, set: { model.atLogin = $0 }))
             if let e = model.loginError { Text(e).font(.system(size: 11)).foregroundStyle(.red) }
             Divider()
-            Text("What it reacts to").font(.system(size: 12, weight: .bold))
-            Text("Click: taps with a paw\nDrag: pulls with both paws\nScroll: rolls up\nVolume keys: talks\nGentle shake: purrs\nHard shake: gets dizzy\nAn app opening: waits with you\nLeft alone: sits, then sleeps").font(.system(size: 12)).lineSpacing(4).foregroundStyle(.secondary)
-            Text("Control-Option-Command-C turns the cat on or off from anywhere.").font(.system(size: 12)).foregroundStyle(.secondary)
+            Text("互动反应说明").font(.system(size: 12, weight: .bold))
+            Text("点击：伸出小爪轻拍\n拖拽：用双爪用力拉动\n滚动滚轮：蜷成一团打滚\n调节音量：张嘴叫一声\n轻轻晃动：开心呼噜转圈\n用力猛摇：转圈晕倒\n应用启动中：歪头陪你等待\n无人操作：先坐下，再入睡").font(.system(size: 12)).lineSpacing(4).foregroundStyle(.secondary)
+            Text("按 Control + Option + Command + C 可随时全局开启或关闭猫咪光标。").font(.system(size: 12)).foregroundStyle(.secondary)
         }.font(.system(size: 12.5)).toggleStyle(.checkbox).frame(maxWidth: .infinity, alignment: .leading)
     }
 }

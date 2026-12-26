@@ -26,7 +26,9 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <plist version="1.0">
 <dict>
     <key>CFBundleName</key><string>Cat Cursor</string>
-    <key>CFBundleDisplayName</key><string>Cat Cursor</string>
+    <key>CFBundleDisplayName</key><string>猫咪光标</string>
+    <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
+    <key>CFBundleLocalizations</key><array><string>zh-Hans</string></array>
     <key>CFBundleIdentifier</key><string>local.catcursor</string>
     <key>CFBundleExecutable</key><string>CatCursor</string>
     <key>CFBundleIconFile</key><string>Cat</string>

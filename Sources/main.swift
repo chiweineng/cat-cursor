@@ -35,7 +35,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         let w = DispatchWorkItem { [weak self] in
             guard let self else { return }
             let s = self.model.current
-            if let i = Still.head(s, px: 66) { let g = NSImage(cgImage: i, size: NSSize(width: 22, height: 22)); g.accessibilityDescription = "Cat Cursor"; self.item.button?.image = g }
+            if let i = Still.head(s, px: 66) { let g = NSImage(cgImage: i, size: NSSize(width: 22, height: 22)); g.accessibilityDescription = "猫咪光标"; self.item.button?.image = g }
             if let i = Still.appIcon(s, px: 512) { NSApp.applicationIconImage = NSImage(cgImage: i, size: NSSize(width: 256, height: 256)) }
         }
         iconWork = w; DispatchQueue.main.asyncAfter(deadline: .now() + 0.1, execute: w)
@@ -44,17 +44,17 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
     func menuNeedsUpdate(_ m: NSMenu) {
         m.removeAllItems()
         func add(_ t: String, _ a: Selector, _ on: Bool = false, key: String = "") { let i = NSMenuItem(title: t, action: a, keyEquivalent: key); i.target = self; i.state = on ? .on : .off; m.addItem(i) }
-        let t = NSMenuItem(title: model.enabled ? "Turn Off" : "Turn On", action: #selector(toggle), keyEquivalent: "c"); t.keyEquivalentModifierMask = [.control, .option, .command]; t.target = self; m.addItem(t)
+        let t = NSMenuItem(title: model.enabled ? "关闭猫咪光标" : "开启猫咪光标", action: #selector(toggle), keyEquivalent: "c"); t.keyEquivalentModifierMask = [.control, .option, .command]; t.target = self; m.addItem(t)
         m.addItem(.separator())
-        let styles = NSMenuItem(title: "Style", action: nil, keyEquivalent: ""), sub = NSMenu()
+        let styles = NSMenuItem(title: "样式", action: nil, keyEquivalent: ""), sub = NSMenu()
         for s in model.all { let i = NSMenuItem(title: s.name, action: #selector(pick(_:)), keyEquivalent: ""); i.target = self; i.representedObject = s.id; i.state = s.id == model.selected ? .on : .off; let g = Thumbs.image(s).copy() as! NSImage; g.size = NSSize(width: 26, height: 26); i.image = g; sub.addItem(i) }
         styles.submenu = sub; m.addItem(styles)
-        add(overlay.yarn.present ? "Put the Yarn Away" : "Throw a Ball of Yarn", #selector(yarn))
+        add(overlay.yarn.present ? "收起毛线球" : "丢个毛线球", #selector(yarn))
         m.items.last?.isEnabled = model.enabled
-        add("Sound Effects", #selector(toggleSounds), model.sounds)
+        add("音效", #selector(toggleSounds), model.sounds)
         m.addItem(.separator())
-        add("Customize…", #selector(openStudio), key: ",")
-        add("Quit Cat Cursor", #selector(quit), key: "q")
+        add("自定义…", #selector(openStudio), key: ",")
+        add("退出猫咪光标", #selector(quit), key: "q")
         m.autoenablesItems = false
     }
     @objc func toggle() { model.enabled.toggle() }
@@ -66,7 +66,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
     @objc func openStudio() {
         if window == nil {
             let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 940, height: 730), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
-            w.title = "Cat Cursor"; w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.isReleasedWhenClosed = false; w.delegate = self
+            w.title = "猫咪光标"; w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.isReleasedWhenClosed = false; w.delegate = self
             w.backgroundColor = NSColor(hex: "E8E8E8"); w.contentView = NSHostingView(rootView: Studio(model: model)); w.center(); window = w
         }
         NSApp.setActivationPolicy(.regular); window?.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
@@ -75,9 +75,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
 
     private func buildMainMenu() {     // gives text fields copy/paste and the usual shortcuts
         let main = NSMenu(), a = NSMenuItem(), e = NSMenuItem(), w = NSMenuItem(); main.items = [a, e, w]
-        let am = NSMenu(); am.addItem(withTitle: "Hide Cat Cursor", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"); am.addItem(withTitle: "Quit Cat Cursor", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"); a.submenu = am
-        let em = NSMenu(title: "Edit"); for (t, s, k) in [("Undo", "undo:", "z"), ("Cut", "cut:", "x"), ("Copy", "copy:", "c"), ("Paste", "paste:", "v"), ("Select All", "selectAll:", "a")] { em.addItem(withTitle: t, action: Selector(s), keyEquivalent: k) }; e.submenu = em
-        let wm = NSMenu(title: "Window"); wm.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"); wm.addItem(withTitle: "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"); w.submenu = wm
+        let am = NSMenu(); am.addItem(withTitle: "隐藏猫咪光标", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"); am.addItem(withTitle: "退出猫咪光标", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"); a.submenu = am
+        let em = NSMenu(title: "编辑"); for (t, s, k) in [("撤销", "undo:", "z"), ("剪切", "cut:", "x"), ("拷贝", "copy:", "c"), ("粘贴", "paste:", "v"), ("全选", "selectAll:", "a")] { em.addItem(withTitle: t, action: Selector(s), keyEquivalent: k) }; e.submenu = em
+        let wm = NSMenu(title: "窗口"); wm.addItem(withTitle: "关闭", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"); wm.addItem(withTitle: "最小化", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"); w.submenu = wm
         NSApp.mainMenu = main
     }
     private func registerHotKey() {

@@ -55,13 +55,20 @@ sealed class Model
     {
         var old = now; var s = old.Copy(); change(s);
         if (s.Key == old.Key) return;
-        if (s.IsBuiltin) { s.id = NewId(); if (s.name == old.name) s.name = "My " + old.name; custom.Add(s); set.selected = s.id; }
+        if (s.IsBuiltin) { s.id = NewId(); if (s.name == old.name) s.name = "我的" + old.name; custom.Add(s); set.selected = s.id; }
         else { int i = custom.FindIndex(x => x.id == s.id); if (i < 0) return; custom[i] = s; }
         Touch();
     }
     static string NewId() => Guid.NewGuid().ToString().ToUpperInvariant();
     public void Add(Style s) { custom.Add(s); Select(s.id); }
-    public void Duplicate() { var s = now.Copy(); s.id = NewId(); s.name = "My " + s.name.Replace("My ", ""); Add(s); }
+    public void Duplicate()
+    {
+        var s = now.Copy(); s.id = NewId();
+        string baseName = s.name;
+        while (baseName.StartsWith("我的") || baseName.StartsWith("My ")) baseName = baseName.StartsWith("我的") ? baseName.Substring(2) : baseName.Substring(3);
+        s.name = "我的" + baseName;
+        Add(s);
+    }
     public void Remove(Style s) { custom.RemoveAll(x => x.id == s.id); if (set.selected == s.id) set.selected = "midnight"; Touch(); }
     public void UsePicture(string file) { string n = NewId() + Path.GetExtension(file); File.Copy(file, Path.Combine(Store.Folder, n)); Edit(s => { s.animal = Animal.picture; s.imageFile = n; }); }
 

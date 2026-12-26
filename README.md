@@ -1,73 +1,77 @@
-# Cat Cursor
+# 猫咪光标（Cat Cursor）
 
-Your mouse pointer, replaced by a little cat that runs after your mouse. Or a fox. Or a bunny.
+把你的鼠标指针变成一只追着鼠标跑的小猫——或者小狐狸、小白兔。
 
-![Characters running and talking](docs/demo.gif)
+![角色奔跑与叫声演示](docs/demo.gif)
 
-**[Download for Mac](https://github.com/brocketdesign/cat-cursor/releases/latest/download/Cat-Cursor.zip)** · macOS 14 or later, Apple Silicon and Intel
+**[下载 macOS 版（原版 Release）](https://github.com/brocketdesign/cat-cursor/releases/latest/download/Cat-Cursor.zip)** · macOS 14 及以上，同时支持 Apple Silicon 与 Intel 芯片
 
-**[Download for Windows](https://github.com/brocketdesign/cat-cursor/releases/latest/download/Cat-Cursor-Windows.zip)** · Windows 10 or 11, new and a little less tested
+**[下载 Windows 版（原版 Release）](https://github.com/brocketdesign/cat-cursor/releases/latest/download/Cat-Cursor-Windows.zip)** · Windows 10 或 11（较新版本，测试相对较少）
 
-[Watch the video](https://github.com/brocketdesign/cat-cursor/releases/latest/download/cat-cursor-square.mp4)
+[观看宣传视频](https://github.com/brocketdesign/cat-cursor/releases/latest/download/cat-cursor-square.mp4)
 
-## Install on a Mac
+> 本仓库为中文汉化版本，包含 Windows 端、macOS 端界面与内置角色/台词/文档的完整简体中文适配；如需使用汉化版，请参考下方「自行编译」说明构建运行。
 
-1. Download and open the zip, then drag **Cat Cursor** to your Applications folder.
-2. Open it. macOS blocks it the first time, because the app isn't registered with Apple (that needs a paid developer account).
-3. Go to **System Settings > Privacy & Security**, scroll down and click **Open Anyway**. You only do this once.
+## macOS 安装方式
 
-## Install on Windows
+1. 下载并解压 zip 压缩包，将 **Cat Cursor** 拖入「应用程序（Applications）」文件夹。
+2. 首次打开时，macOS 会拦截提示（因应用未在 Apple 开发者账号下公证，需要付费开发者账号）。
+3. 前往 **系统设置 > 隐私与安全性**，向下滚动并点击 **仍要打开**。只需操作一次即可。
 
-1. Download the zip, right-click it and choose **Extract All**.
-2. Open **Cat Cursor.exe**. Windows shows a blue warning, because the app isn't signed (that needs a paid certificate). Click **More info > Run anyway**.
+## Windows 安装方式
 
-There is nothing else to install. The cat's icon sits next to the clock, and Control-Alt-Shift-C turns it on or off. To remove the app, quit it from that icon and delete the file.
+1. 下载 zip 压缩包，右键选择 **全部解压缩**。
+2. 双击运行 **Cat Cursor.exe**。Windows SmartScreen 可能会弹出蓝色安全警告（因程序未购买代码签名证书），点击 **更多信息 > 仍要运行** 即可。
 
-## Turning it off
+无需安装其他运行库或组件。应用图标会停留在任务栏右下角时间旁，按 `Ctrl + Alt + Shift + C` 可随时开启或关闭。如需卸载，从托盘图标菜单退出后直接删除文件即可。
 
-The app asks for no permissions and never goes online. On a Mac, to turn the cat off, press Control-Option-Command-C or use its menu bar icon. Quitting brings your normal arrow back.
+## 关闭与隐私说明
 
-## What it does
+应用不申请额外权限，也不会联网。在 macOS 上，可按 `Control + Option + Command + C` 或通过顶部菜单栏图标随时关闭；退出应用后即可恢复系统默认指针。
 
-![Every reaction](docs/reactions.png)
+## 互动功能
 
-Clicks, scrolling, purring and dizzy falls have soft sound effects, and each animal has its own voice. Turn them on or off in the app's icon menu, or set the volume in the **Cursor** tab.
+![全部互动反应一览](docs/reactions.png)
 
-It also has a ball of yarn you can throw around the screen (in the same menu).
+点击、滚轮滚动、呼噜撒娇以及摇晕摔倒都配有轻柔音效，每种小动物还有专属叫声。可在菜单栏/托盘图标菜单中一键开关音效，或在 **光标设置** 标签页中调节音量。
 
-## 12 characters
+此外还内置了一颗可以在屏幕上随意抛甩的毛线球（同样可在图标菜单中开启或收起）。
 
-![The built-in characters](docs/characters.png)
+## 12 款内置角色
 
-## 6 superheroes (Mac only for now)
+![12 款内置角色](docs/characters.png)
 
-![Voltpaw, Emberfox, Frostbun, Bouldor, Duskclaw and Novahound](docs/heroes.png)
+内置小黑、橘猫、警长猫、三花、暹罗、烟灰、小狐狸、小白兔、小棕熊、小奶狗、圣诞喵与表情贴纸共 12 款风格。
 
-Move fast or click to see their powers: lightning, fire, ice, earthquakes, shadow smoke and stars. They're at the end of the **Styles** row. You can also give a cape, a hero suit or a power to your own characters.
+## 6 位超级英雄（目前仅限 macOS）
 
-[Watch them in action](https://www.youtube.com/shorts/15-0VEQwVsY)
+![雷霆爪、烈焰狐、冰霜兔、巨岩熊、暗影爪与星辰犬](docs/heroes.png)
 
-## Make your own
+快速移动鼠标或点击即可触发专属超能力特效：闪电、烈焰、寒冰、地震、暗影烟雾与星尘。它们位于 **样式列表** 末尾。你也可以给自定义角色自由搭配英雄披风、英雄战衣与超能力。
 
-Change the colours, pattern, eyes, ears, tail and accessories, use any emoji or your own picture, or press **Surprise me**. The app's icons change to match.
+[观看超级英雄实机演示](https://www.youtube.com/shorts/15-0VEQwVsY)
 
-![The customize window](docs/make-your-own.png)
+## 打造你的专属样式
 
-## Build it yourself
+你可以自由调整毛色、花纹、眼睛、耳朵、尾巴与配饰，使用任意表情符号或上传自己的图片，也可以点击 **随机生成** 获取灵感。任务栏/程序坞和菜单栏图标会随当前角色同步变化。
 
-`./build.sh` builds the app, zips it and installs it in `~/Applications`. It needs Xcode's command line tools and nothing else.
+![自定义外观窗口](docs/make-your-own.png)
 
-| File | What's in it |
+## 自行编译
+
+在 macOS 上执行 `./build.sh` 即可完成编译、打包 zip 并安装到 `~/Applications`（加 `--no-install` 可仅打包不安装），只需安装 Xcode 命令行工具即可，无其他第三方依赖。
+
+| 文件 | 职责说明 |
 |---|---|
-| `Pose.swift` | The moves |
-| `Rig.swift` | The bones |
-| `Renderer.swift` | The GPU drawing |
-| `Follower.swift` | Reactions to the mouse |
-| `Style.swift` | The built-in characters |
-| `Powers.swift` | The superheroes' powers |
+| `Pose.swift` | 动作与姿态定义 |
+| `Rig.swift` | 骨骼绑定与投影 |
+| `Renderer.swift` | GPU 渲染管线 |
+| `Follower.swift` | 鼠标追踪与互动状态机 |
+| `Style.swift` | 内置角色与外观配置 |
+| `Powers.swift` | 超级英雄特效系统 |
 
-The Windows version is in `windows/` (C#, no extra packages). `dotnet build windows` makes it on a Windows PC, and GitHub builds and tests every change.
+Windows 版本位于 `windows/` 目录（C# / .NET Framework 4.8，无额外 NuGet 依赖）。在 Windows 上运行 `dotnet build windows` 即可构建，GitHub Actions 也会对每次变更自动执行构建与测试。
 
-On a Mac, your own styles are saved in `~/Library/Application Support/Cat Cursor/styles.json`. `CATCURSOR_DIR=$(mktemp -d) "build/Cat Cursor.app/Contents/MacOS/CatCursor" --logictest` runs the checks without moving your pointer. `promo/` draws the video and pictures, and `promo/sound.py` makes every sound and the music.
+在 macOS 上，自定义样式保存在 `~/Library/Application Support/Cat Cursor/styles.json`；在 Windows 上保存在 `%APPDATA%\Cat Cursor\styles.json`（两端配置格式互通）。在 macOS 上运行 `CATCURSOR_DIR=$(mktemp -d) "build/Cat Cursor.app/Contents/MacOS/CatCursor" --logictest` 可在不移动真实指针的情况下运行逻辑自测。`promo/` 目录用于生成宣传视频与展示图，`promo/sound.py` 用于合成所有音效与配乐。
 
-Inspired by the "Cat cursor" concept by [bitan paul (@bitan_builds)](https://x.com/bitan_builds/status/2136065279038029899). All code and drawings here were made from scratch.
+灵感来源于 [bitan paul (@bitan_builds)](https://x.com/bitan_builds/status/2136065279038029899) 的 “Cat cursor” 创意，所有代码与绘制均为从零编写。

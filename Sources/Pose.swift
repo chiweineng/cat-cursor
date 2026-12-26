@@ -14,8 +14,8 @@ enum Act: String, CaseIterable, Identifiable {
     case idle, walk, run, sit, loading, sleep, wake, leftPaw, rightPaw, bothPaws, drag, fall, purr, stretch, meow, roll
     var id: String { rawValue }
     var label: String {
-        ["idle": "Idle", "walk": "Walk", "run": "Run", "sit": "Sit", "loading": "Loading", "sleep": "Sleep", "wake": "Wake up", "leftPaw": "Left paw", "rightPaw": "Right paw",
-         "bothPaws": "Both paws", "drag": "Drag", "fall": "Spin and fall", "purr": "Purr and turn", "stretch": "Stretch", "meow": "Talk", "roll": "Roll"][rawValue]!
+        ["idle": "待机", "walk": "散步", "run": "奔跑", "sit": "坐下", "loading": "加载中", "sleep": "睡觉", "wake": "醒来", "leftPaw": "左爪轻拍", "rightPaw": "右爪轻拍",
+         "bothPaws": "双爪齐拍", "drag": "拖拽", "fall": "晕倒打转", "purr": "呼噜转圈", "stretch": "伸懒腰", "meow": "叫一声", "roll": "打滚"][rawValue]!
     }
     /// Length of one play; nil = lasts as long as the situation does.
     var duration: Float? {

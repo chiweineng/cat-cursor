@@ -7,7 +7,11 @@ using System.Linq;
 static class Effects
 {
     static readonly Color White = Style.Rgb("FAFAF7");
-    static readonly FontFamily Bubble = new[] { "Comic Sans MS", "Segoe Print", "Segoe UI Black", "Segoe UI" }.Select(n => { try { return new FontFamily(n); } catch (ArgumentException) { return null; } }).FirstOrDefault(f => f != null) ?? FontFamily.GenericSansSerif;
+    static readonly FontFamily Bubble = PickFont("Comic Sans MS", "Segoe Print", "Segoe UI Black", "Segoe UI");
+    static readonly FontFamily BubbleCjk = PickFont("Microsoft YaHei UI", "Microsoft YaHei", "SimHei", "Segoe UI");
+    static FontFamily PickFont(params string[] names) => names.Select(n => { try { return new FontFamily(n); } catch (ArgumentException) { return null; } }).FirstOrDefault(f => f != null) ?? FontFamily.GenericSansSerif;
+    static bool HasNonAscii(string s) => !string.IsNullOrEmpty(s) && s.Any(ch => ch > 127);
+    static (FontFamily font, float em) FontFor(string s, float size) => HasNonAscii(s) ? (BubbleCjk, size * 0.82f) : (Bubble, size);
 
     public static bool Active(Animator a) => a.act == Act.leftPaw || a.act == Act.rightPaw || a.act == Act.bothPaws || a.act == Act.sleep || a.act == Act.meow || a.act == Act.purr || a.act == Act.fall;
 
@@ -102,16 +106,17 @@ static class Effects
         using (var p = new Pen(Grey(0.04, al), w)) g.DrawEllipse(p, r);
         if (r.Width > 30) using (var p = new Pen(Grey(0.04, al), w * 0.55f)) { var q = r; q.Inflate(0.6f, -1); q.Offset(1.1f, -0.8f); g.DrawEllipse(p, q); }
     }
-    static float Width(string s, float size) { using (var p = new GraphicsPath()) { p.AddString(s, Bubble, (int)FontStyle.Bold, size, new PointF(0, 0), StringFormat.GenericTypographic); return p.GetBounds().Width; } }
+    static float Width(string s, float size) { if (string.IsNullOrEmpty(s)) return 0; var (font, em) = FontFor(s, size); using (var p = new GraphicsPath()) { p.AddString(s, font, (int)FontStyle.Bold, em, new PointF(0, 0), StringFormat.GenericTypographic); return p.GetBounds().Width; } }
     static void Text(Graphics g, string s, float x, float y, float size, Color c, Color? halo, float tilt)
     {
         if (string.IsNullOrEmpty(s) || c.A == 0) return;
+        var (font, em) = FontFor(s, size);
         using (var p = new GraphicsPath())
         {
-            p.AddString(s, Bubble, (int)FontStyle.Bold, size, new PointF(0, 0), StringFormat.GenericTypographic);
+            p.AddString(s, font, (int)FontStyle.Bold, em, new PointF(0, 0), StringFormat.GenericTypographic);
             var b = p.GetBounds(); var st = g.Save();
             g.TranslateTransform(x, y); g.RotateTransform(tilt * 57.3f); g.ScaleTransform(1, -1); g.TranslateTransform(-b.X - b.Width / 2, -b.Y - b.Height / 2);
-            if (halo is Color h) using (var q = Round(Fade(h, c.A / 255.0 * 0.9), size * 0.2f)) g.DrawPath(q, p);
+            if (halo is Color h) using (var q = Round(Fade(h, c.A / 255.0 * 0.9), em * 0.2f)) g.DrawPath(q, p);
             using (var q = new SolidBrush(c)) g.FillPath(q, p);
             g.Restore(st);
         }

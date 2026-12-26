@@ -36,7 +36,7 @@ enum Effects {
             guard size > 0.05 else { break }
             c.saveGState(); c.setAlpha(alpha)
             let left: CGFloat = cos(CGFloat(a.heading)) > 0.2 ? 1 : -1
-            let font = bubbleFont(23), w = max(60, (s.word as NSString).size(withAttributes: [.font: font]).width + 28)
+            let font = bubbleFont(23, for: s.word), w = max(60, (s.word as NSString).size(withAttributes: [.font: font]).width + 28)
             let half = w / 2 * size
             let cx = min(max(head.x + left * 26, half + 4), CGFloat(canvasW) - half - 4), cy = min(top + 24, CGFloat(canvasH) - 21)
             c.translateBy(x: cx, y: cy); c.scaleBy(x: size, y: size)
@@ -85,9 +85,15 @@ enum Effects {
         c.setFillColor(.white); c.fillEllipse(in: r); c.setStrokeColor(NSColor(white: 0.04, alpha: 1).cgColor); c.setLineWidth(w); c.strokeEllipse(in: r)
         if r.width > 30 { c.setLineWidth(w * 0.55); c.strokeEllipse(in: r.insetBy(dx: -0.6, dy: 1).offsetBy(dx: 1.1, dy: -0.8)) }
     }
-    static func bubbleFont(_ s: CGFloat) -> NSFont { NSFont(name: "ChalkboardSE-Bold", size: s) ?? .systemFont(ofSize: s, weight: .black) }
+    static func bubbleFont(_ s: CGFloat, for text: String = "") -> NSFont {
+        if text.unicodeScalars.contains(where: { $0.value > 127 }) {
+            let em = s * 0.86
+            return NSFont(name: "STYuanti-SC-Bold", size: em) ?? NSFont(name: "PingFangSC-Semibold", size: em) ?? .systemFont(ofSize: em, weight: .heavy)
+        }
+        return NSFont(name: "ChalkboardSE-Bold", size: s) ?? .systemFont(ofSize: s, weight: .black)
+    }
     private static func text(_ c: CGContext, _ s: String, at p: CGPoint, size: CGFloat, color: NSColor, halo: NSColor?, tilt: CGFloat) {
-        let font = bubbleFont(size)
+        let font = bubbleFont(size, for: s)
         c.saveGState(); c.translateBy(x: p.x, y: p.y); c.rotate(by: tilt)
         let old = NSGraphicsContext.current; NSGraphicsContext.current = NSGraphicsContext(cgContext: c, flipped: false)
         let a = NSAttributedString(string: s, attributes: [.font: font, .foregroundColor: color]), z = a.size(), at = CGPoint(x: -z.width / 2, y: -z.height / 2)

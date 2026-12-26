@@ -4,15 +4,24 @@ import simd
 enum Animal: String, Codable, CaseIterable, Identifiable {
     case cat, fox, bunny, bear, dog, picture
     var id: String { rawValue }
-    var label: String { self == .picture ? "Picture / emoji" : rawValue.capitalized }
+    var label: String {
+        switch self {
+        case .cat: return "猫咪"
+        case .fox: return "狐狸"
+        case .bunny: return "小兔"
+        case .bear: return "小熊"
+        case .dog: return "小狗"
+        case .picture: return "图片 / 表情"
+        }
+    }
     var word: String {
         switch self {
-        case .cat: return "MEOW!"
-        case .fox: return "YIP!"
-        case .bunny: return "SQUEAK!"
-        case .bear: return "ROAR!"
-        case .dog: return "WOOF!"
-        case .picture: return "HEY!"
+        case .cat: return "喵！"
+        case .fox: return "嘤！"
+        case .bunny: return "吱！"
+        case .bear: return "吼！"
+        case .dog: return "汪！"
+        case .picture: return "嘿！"
         }
     }
 }
@@ -20,19 +29,19 @@ enum Animal: String, Codable, CaseIterable, Identifiable {
 enum Pattern: Int, Codable, CaseIterable, Identifiable {
     case solid, tabby, tuxedo, patches, points, spots, suit, hood
     var id: Int { rawValue }
-    var label: String { ["Solid", "Tabby stripes", "Tuxedo", "Patches", "Dark points", "Spots", "Hero suit and mask", "Hero suit and hood"][rawValue] }
+    var label: String { ["纯色", "虎斑条纹", "燕尾服", "拼色斑块", "重点色", "波点斑纹", "英雄战衣与眼罩", "英雄战衣与兜帽"][rawValue] }
 }
 
 enum Accessory: String, Codable, CaseIterable, Identifiable {
     case none, collar, bow, santa, cape
     var id: String { rawValue }
-    var label: String { ["none": "None", "collar": "Collar and bell", "bow": "Bow", "santa": "Santa hat", "cape": "Cape"][rawValue]! }
+    var label: String { ["none": "无", "collar": "铃铛项圈", "bow": "蝴蝶结", "santa": "圣诞帽", "cape": "英雄披风"][rawValue]! }
 }
 
 /// Everything that makes one character look different from another. Colours are "RRGGBB".
 struct Style: Codable, Identifiable, Equatable {
     var id = UUID().uuidString
-    var name = "Midnight"
+    var name = "小黑"
     var animal = Animal.cat
     var pattern = Pattern.solid
     var fur = "050505"
@@ -53,7 +62,7 @@ struct Style: Codable, Identifiable, Equatable {
     var ears: Float = 1
     var tail: Float = 1
     var fluff: Float = 1
-    var word = "MEOW!"
+    var word = "喵！"
     var emoji = "🐸"
     var imageFile: String? = nil
     var hero: Power? = nil          // optional, so styles saved before heroes existed still open
@@ -61,24 +70,24 @@ struct Style: Codable, Identifiable, Equatable {
 
     static let builtins: [Style] = [
         Style(id: "midnight"),
-        Style(id: "marmalade", name: "Marmalade", pattern: .tabby, fur: "F08C2E", fur2: "B9531A", eye: "FFFFFF", pupil: "1A1210", pupilSize: 0.84, inner: "F6B07A", nose: false),
-        Style(id: "tuxedo", name: "Tuxedo", pattern: .tuxedo, fur: "17181C", fur2: "FBFAF6", eye: "8CCB5E", pupil: "0B0B0B", pupilSize: 0.7, outline: "D9DCE3", inner: "E9A7A7", nose: true, accessory: .bow),
-        Style(id: "calico", name: "Calico", pattern: .patches, fur: "FBF5EA", fur2: "E58A3A", eye: "5B9E6B", pupil: "171310", pupilSize: 0.74, outline: "C9BBA6", inner: "F2B6AC", nose: true),
-        Style(id: "siamese", name: "Siamese", pattern: .points, fur: "EFE2CC", fur2: "4A382F", eye: "6FB6E8", pupil: "14202B", pupilSize: 0.62, inner: "6B5145", nose: false),
-        Style(id: "smoke", name: "Smoke", pattern: .tabby, fur: "8E97A3", fur2: "59626F", eye: "F2D24B", pupil: "15181C", pupilSize: 0.66, inner: "C8A3A6", nose: true, accessory: .collar, chub: 1.1),
-        Style(id: "fox", name: "Fox", animal: .fox, pattern: .tuxedo, fur: "E2642B", fur2: "FFF6EA", eye: "2A1712", pupil: "1A0E0A", pupilSize: 0.9, eyeSize: 0.85, inner: "3A2019", nose: true, ears: 1.05, tail: 1.05, fluff: 2.6, word: "YIP!"),
-        Style(id: "bunny", name: "Bunny", animal: .bunny, pattern: .solid, fur: "FFF9F3", fur2: "F3DCD3", eye: "3A2B2B", pupil: "241919", pupilSize: 0.9, outline: "D9C6BF", inner: "F6B8BE", nose: true, accent: "F08CA0", word: "SQUEAK!"),
-        Style(id: "bear", name: "Bear", animal: .bear, pattern: .solid, fur: "8A5A3A", fur2: "D9B48C", eye: "20130C", pupil: "160C07", pupilSize: 0.9, eyeSize: 0.8, inner: "D9B48C", nose: true, chub: 1.18, word: "ROAR!"),
-        Style(id: "puppy", name: "Puppy", animal: .dog, pattern: .patches, fur: "FFF4E2", fur2: "A86A3D", eye: "2A1B12", pupil: "1B110B", pupilSize: 0.9, outline: "CDB79C", inner: "A86A3D", nose: true, accessory: .collar, accessoryColor: "3E8EDE", word: "WOOF!"),
-        Style(id: "santa", name: "Santa Paws", fur: "050505", accessory: .santa),
-        Style(id: "frog", name: "Emoji", animal: .picture, word: "RIBBIT!", emoji: "🐸"),
+        Style(id: "marmalade", name: "橘猫", pattern: .tabby, fur: "F08C2E", fur2: "B9531A", eye: "FFFFFF", pupil: "1A1210", pupilSize: 0.84, inner: "F6B07A", nose: false),
+        Style(id: "tuxedo", name: "警长猫", pattern: .tuxedo, fur: "17181C", fur2: "FBFAF6", eye: "8CCB5E", pupil: "0B0B0B", pupilSize: 0.7, outline: "D9DCE3", inner: "E9A7A7", nose: true, accessory: .bow),
+        Style(id: "calico", name: "三花", pattern: .patches, fur: "FBF5EA", fur2: "E58A3A", eye: "5B9E6B", pupil: "171310", pupilSize: 0.74, outline: "C9BBA6", inner: "F2B6AC", nose: true),
+        Style(id: "siamese", name: "暹罗", pattern: .points, fur: "EFE2CC", fur2: "4A382F", eye: "6FB6E8", pupil: "14202B", pupilSize: 0.62, inner: "6B5145", nose: false),
+        Style(id: "smoke", name: "烟灰", pattern: .tabby, fur: "8E97A3", fur2: "59626F", eye: "F2D24B", pupil: "15181C", pupilSize: 0.66, inner: "C8A3A6", nose: true, accessory: .collar, chub: 1.1),
+        Style(id: "fox", name: "小狐狸", animal: .fox, pattern: .tuxedo, fur: "E2642B", fur2: "FFF6EA", eye: "2A1712", pupil: "1A0E0A", pupilSize: 0.9, eyeSize: 0.85, inner: "3A2019", nose: true, ears: 1.05, tail: 1.05, fluff: 2.6, word: "嘤！"),
+        Style(id: "bunny", name: "小白兔", animal: .bunny, pattern: .solid, fur: "FFF9F3", fur2: "F3DCD3", eye: "3A2B2B", pupil: "241919", pupilSize: 0.9, outline: "D9C6BF", inner: "F6B8BE", nose: true, accent: "F08CA0", word: "吱！"),
+        Style(id: "bear", name: "小棕熊", animal: .bear, pattern: .solid, fur: "8A5A3A", fur2: "D9B48C", eye: "20130C", pupil: "160C07", pupilSize: 0.9, eyeSize: 0.8, inner: "D9B48C", nose: true, chub: 1.18, word: "吼！"),
+        Style(id: "puppy", name: "小奶狗", animal: .dog, pattern: .patches, fur: "FFF4E2", fur2: "A86A3D", eye: "2A1B12", pupil: "1B110B", pupilSize: 0.9, outline: "CDB79C", inner: "A86A3D", nose: true, accessory: .collar, accessoryColor: "3E8EDE", word: "汪！"),
+        Style(id: "santa", name: "圣诞喵", fur: "050505", accessory: .santa),
+        Style(id: "frog", name: "表情贴纸", animal: .picture, word: "呱！", emoji: "🐸"),
         // Heroes: fur2 is the suit, accessoryColor the cape and boots, accent the power.
-        Style(id: "voltpaw", name: "Voltpaw", animal: .cat, pattern: .hood, fur: "FFD9A0", fur2: "4B2A9B", eye: "FFFFFF", pupil: "1B1036", pupilSize: 0.72, inner: "FFC83D", nose: true, accent: "27C4F5", accessory: .cape, accessoryColor: "FFC21F", word: "ZAP!", hero: .lightning),
-        Style(id: "emberfox", name: "Emberfox", animal: .fox, pattern: .suit, fur: "E2642B", fur2: "2C2A33", eye: "FFFFFF", pupil: "1A0E0A", pupilSize: 0.75, eyeSize: 0.95, inner: "3A2019", nose: true, accent: "FF7A1A", accessory: .cape, accessoryColor: "E8352B", ears: 1.05, tail: 1.05, fluff: 2.6, word: "FWOOSH!", hero: .fire),
-        Style(id: "frostbun", name: "Frostbun", animal: .bunny, pattern: .suit, fur: "FFFFFF", fur2: "3D8FD1", eye: "FFFFFF", pupil: "123A5E", pupilSize: 0.78, outline: "D3E6F2", inner: "A9DCF5", nose: true, accent: "5BC4F0", accessory: .cape, accessoryColor: "BFEAFB", word: "BRRR!", hero: .ice),
-        Style(id: "bouldor", name: "Bouldor", animal: .bear, pattern: .suit, fur: "A8704A", fur2: "1F8A63", eye: "FFFFFF", pupil: "160C07", pupilSize: 0.75, eyeSize: 0.9, inner: "D9B48C", nose: true, accent: "E0A03A", accessory: .cape, accessoryColor: "E8702A", chub: 1.24, word: "BOOM!", hero: .quake),
-        Style(id: "duskclaw", name: "Duskclaw", animal: .cat, pattern: .hood, fur: "8D8797", fur2: "1E1B2B", eye: "7CF0B4", pupil: "10131A", pupilSize: 0.5, inner: "4A3F6B", accent: "7A4FE0", accessory: .cape, accessoryColor: "5038B0", word: "POOF!", hero: .shadow),
-        Style(id: "novahound", name: "Novahound", animal: .dog, pattern: .suit, fur: "FFF4E2", fur2: "0F8B8D", eye: "FFFFFF", pupil: "1B110B", pupilSize: 0.78, outline: "CDB79C", inner: "A86A3D", nose: true, accent: "FFC933", accessory: .cape, accessoryColor: "F0569A", word: "TA-DA!", hero: .stars),
+        Style(id: "voltpaw", name: "雷霆爪", animal: .cat, pattern: .hood, fur: "FFD9A0", fur2: "4B2A9B", eye: "FFFFFF", pupil: "1B1036", pupilSize: 0.72, inner: "FFC83D", nose: true, accent: "27C4F5", accessory: .cape, accessoryColor: "FFC21F", word: "滋啦！", hero: .lightning),
+        Style(id: "emberfox", name: "烈焰狐", animal: .fox, pattern: .suit, fur: "E2642B", fur2: "2C2A33", eye: "FFFFFF", pupil: "1A0E0A", pupilSize: 0.75, eyeSize: 0.95, inner: "3A2019", nose: true, accent: "FF7A1A", accessory: .cape, accessoryColor: "E8352B", ears: 1.05, tail: 1.05, fluff: 2.6, word: "呼啸！", hero: .fire),
+        Style(id: "frostbun", name: "冰霜兔", animal: .bunny, pattern: .suit, fur: "FFFFFF", fur2: "3D8FD1", eye: "FFFFFF", pupil: "123A5E", pupilSize: 0.78, outline: "D3E6F2", inner: "A9DCF5", nose: true, accent: "5BC4F0", accessory: .cape, accessoryColor: "BFEAFB", word: "嘶哈！", hero: .ice),
+        Style(id: "bouldor", name: "巨岩熊", animal: .bear, pattern: .suit, fur: "A8704A", fur2: "1F8A63", eye: "FFFFFF", pupil: "160C07", pupilSize: 0.75, eyeSize: 0.9, inner: "D9B48C", nose: true, accent: "E0A03A", accessory: .cape, accessoryColor: "E8702A", chub: 1.24, word: "轰隆！", hero: .quake),
+        Style(id: "duskclaw", name: "暗影爪", animal: .cat, pattern: .hood, fur: "8D8797", fur2: "1E1B2B", eye: "7CF0B4", pupil: "10131A", pupilSize: 0.5, inner: "4A3F6B", accent: "7A4FE0", accessory: .cape, accessoryColor: "5038B0", word: "噗咻！", hero: .shadow),
+        Style(id: "novahound", name: "星辰犬", animal: .dog, pattern: .suit, fur: "FFF4E2", fur2: "0F8B8D", eye: "FFFFFF", pupil: "1B110B", pupilSize: 0.78, outline: "CDB79C", inner: "A86A3D", nose: true, accent: "FFC933", accessory: .cape, accessoryColor: "F0569A", word: "铛铛！", hero: .stars),
     ]
     var isBuiltin: Bool { Style.builtins.contains { $0.id == id } }
 
@@ -86,7 +95,7 @@ struct Style: Codable, Identifiable, Equatable {
         func hex(_ h: CGFloat, _ s: CGFloat, _ b: CGFloat) -> String { NSColor(hue: h.truncatingRemainder(dividingBy: 1), saturation: s, brightness: b, alpha: 1).hex }
         var s = Style()
         s.id = UUID().uuidString
-        s.name = ["Biscuit", "Pixel", "Mochi", "Noodle", "Waffles", "Pickle", "Comet", "Olive", "Tofu", "Ziggy"].randomElement()!
+        s.name = ["小饼干", "像素", "麻薯", "面条", "华夫饼", "小酸瓜", "彗星", "橄榄", "豆腐", "皮皮"].randomElement()!
         s.animal = [.cat, .cat, .cat, .fox, .bunny, .bear, .dog].randomElement()!
         s.word = s.animal.word
         s.pattern = Pattern.allCases.filter { $0.rawValue < 6 }.randomElement()!
