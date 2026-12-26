@@ -1,4 +1,5 @@
 import AVFoundation
+import QuartzCore
 
 /// Short sounds for what the cat does. The files are made by promo/sound.py.
 final class Sounds {
@@ -17,6 +18,7 @@ final class Sounds {
 
     private let queue = DispatchQueue(label: "sounds", qos: .userInteractive)   // waking the speakers must never stall the cat
     private var players: [String: [AVAudioPlayer]] = [:]
+    private var lastTap: [String: CFTimeInterval] = [:]
 
     func play(_ a: Act, _ animal: Animal, volume: Double) {
         guard let n = Self.name(a, animal) else { return }
@@ -26,13 +28,19 @@ final class Sounds {
     func broken() -> [String] { queue.sync { Self.names.filter { !start($0, 0) } } }
 
     private func start(_ n: String, _ volume: Float) -> Bool {
+        let isTap = n.hasPrefix("tap"), now = CACurrentMediaTime()
+        if isTap, let prev = lastTap[n], now - prev < 0.05 { return true }
         if players[n] == nil {
             guard let u = Bundle.main.url(forResource: n, withExtension: "wav", subdirectory: "Sounds") else { return false }
-            players[n] = (0..<(n.hasPrefix("tap") ? 4 : 1)).compactMap { _ in try? AVAudioPlayer(contentsOf: u) }
+            let loaded = (0..<(isTap ? 4 : 1)).compactMap { _ in try? AVAudioPlayer(contentsOf: u) }
+            guard !loaded.isEmpty else { return false }
+            players[n] = loaded
         }
         guard let l = players[n], let p = l.first(where: { !$0.isPlaying }) ?? l.first else { return false }
         if p.isPlaying { if l.count == 1, p.currentTime < 0.45 { return true }; p.currentTime = 0 }   // holding a volume key must not stutter
-        p.volume = volume
-        return p.play()
+        p.volume = volume.isFinite ? min(max(volume, 0), 1) : 0.5
+        guard p.play() else { players[n] = nil; return false }
+        if isTap { lastTap[n] = now }
+        return true
     }
 }

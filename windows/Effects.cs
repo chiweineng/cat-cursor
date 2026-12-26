@@ -7,6 +7,7 @@ using System.Linq;
 static class Effects
 {
     static readonly Color White = Style.Rgb("FAFAF7");
+    static readonly object fontGate = new object();
     static readonly FontFamily Bubble = PickFont("Comic Sans MS", "Segoe Print", "Segoe UI Black", "Segoe UI");
     static readonly FontFamily BubbleCjk = PickFont("Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", "SimHei", "Segoe UI");
     static FontFamily PickFont(params string[] names) => names.Select(n => { try { return new FontFamily(n); } catch (ArgumentException) { return null; } }).FirstOrDefault(f => f != null) ?? FontFamily.GenericSansSerif;
@@ -33,7 +34,7 @@ static class Effects
         {
             case Act.leftPaw: case Act.rightPaw: case Act.bothPaws:
             {
-                float k = (t - 0.09f) / 0.3f; if (k <= 0 || k >= 1) break;
+                float k = (a.tapAge - 0.09f) / 0.3f; if (k <= 0 || k >= 1) break;
                 double way = Math.Atan2(Math.Sin(a.heading) * 0.42, Math.Cos(a.heading));
                 for (int i = -2; i <= 2; i++)
                 {
@@ -106,15 +107,32 @@ static class Effects
         using (var p = new Pen(Grey(0.04, al), w)) g.DrawEllipse(p, r);
         if (r.Width > 30) using (var p = new Pen(Grey(0.04, al), w * 0.55f)) { var q = r; q.Inflate(0.6f, -1); q.Offset(1.1f, -0.8f); g.DrawEllipse(p, q); }
     }
-    static float Width(string s, float size) { if (string.IsNullOrEmpty(s)) return 0; var (font, em) = FontFor(s, size); using (var p = new GraphicsPath()) { p.AddString(s, font, (int)FontStyle.Bold, em, new PointF(0, 0), StringFormat.GenericTypographic); return p.GetBounds().Width; } }
+    static float Width(string s, float size)
+    {
+        if (string.IsNullOrEmpty(s)) return 0;
+        var (font, em) = FontFor(s, size);
+        lock (fontGate)
+        using (var sf = StringFormat.GenericTypographic)
+        using (var p = new GraphicsPath())
+        {
+            p.AddString(s, font, (int)FontStyle.Bold, em, new PointF(0, 0), sf);
+            return p.GetBounds().Width;
+        }
+    }
     static void Text(Graphics g, string s, float x, float y, float size, Color c, Color? halo, float tilt)
     {
         if (string.IsNullOrEmpty(s) || c.A == 0) return;
         var (font, em) = FontFor(s, size);
         using (var p = new GraphicsPath())
         {
-            p.AddString(s, font, (int)FontStyle.Bold, em, new PointF(0, 0), StringFormat.GenericTypographic);
-            var b = p.GetBounds(); var st = g.Save();
+            RectangleF b;
+            lock (fontGate)
+            using (var sf = StringFormat.GenericTypographic)
+            {
+                p.AddString(s, font, (int)FontStyle.Bold, em, new PointF(0, 0), sf);
+                b = p.GetBounds();
+            }
+            var st = g.Save();
             g.TranslateTransform(x, y); g.RotateTransform(tilt * 57.3f); g.ScaleTransform(1, -1); g.TranslateTransform(-b.X - b.Width / 2, -b.Y - b.Height / 2);
             if (halo is Color h) using (var q = Round(Fade(h, c.A / 255.0 * 0.9), em * 0.2f)) g.DrawPath(q, p);
             using (var q = new SolidBrush(c)) g.FillPath(q, p);

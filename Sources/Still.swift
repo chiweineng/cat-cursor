@@ -59,7 +59,7 @@ enum Still {
                 }
                 let view = CGRect(x: 0, y: 0, width: 520, height: 260), o = CGPoint(x: CGFloat(col) * 520, y: y0)
                 if let g = SparkRenderer.shared.image(p.sparks(s, k: k), view, scale: 1) { c.draw(g, in: view.offsetBy(dx: o.x, dy: o.y)) }
-                let a = f.anim, r = buildRig(a.pose, style: s, heading: a.heading, eyes: a.eyes, spinner: -1, time: a.time, wind: a.wind), box = CGRect(x: 0, y: 0, width: 240, height: 220)
+                let a = f.anim, r = buildRig(a.pose, style: s, heading: a.heading, eyes: a.eyes, spinner: -1, time: a.shaderTime, wind: a.wind), box = CGRect(x: 0, y: 0, width: 240, height: 220)
                 if let g = Renderer.shared.image(r, crop: box, scale: k) { c.draw(g, in: CGRect(x: o.x + f.pos.x - 120 * k, y: o.y + f.pos.y - 58 * k, width: 240 * k, height: 220 * k)) }
             }
         }
@@ -95,14 +95,16 @@ enum Sticker {
         let N = 360, c = { CGContext(data: nil, width: N, height: N, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)! }
         let base = c(), box = CGRect(x: 30, y: 30, width: 300, height: 300)
         base.interpolationQuality = .high
-        if let f = s.imageFile, let n = NSImage(contentsOf: Store.folder.appendingPathComponent(f)), let g = n.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+        let file = s.imageFile.map { URL(fileURLWithPath: $0).lastPathComponent }.flatMap { $0.isEmpty || $0 == "." || $0 == ".." || $0 == "/" ? nil : $0 }
+        if let f = file, let n = NSImage(contentsOf: Store.folder.appendingPathComponent(f)), let g = n.cgImage(forProposedRect: nil, context: nil, hints: nil) {
             let k = min(box.width / CGFloat(g.width), box.height / CGFloat(g.height)), w = CGFloat(g.width) * k, h = CGFloat(g.height) * k
             base.draw(g, in: CGRect(x: 180 - w / 2, y: 30, width: w, height: h))
         } else {
+            let previous = NSGraphicsContext.current
             NSGraphicsContext.current = NSGraphicsContext(cgContext: base, flipped: false)
+            defer { NSGraphicsContext.current = previous }
             let a = NSAttributedString(string: s.emoji.isEmpty ? "🐾" : s.emoji, attributes: [.font: NSFont.systemFont(ofSize: 230)]), z = a.size()
             a.draw(at: CGPoint(x: 180 - z.width / 2, y: 180 - z.height / 2))
-            NSGraphicsContext.current = nil
         }
         guard let art = base.makeImage() else { return nil }
         let mask = c(); mask.draw(art, in: CGRect(x: 0, y: 0, width: N, height: N)); mask.setBlendMode(.sourceIn); mask.setFillColor(NSColor(hex: s.outline).cgColor); mask.fill(CGRect(x: 0, y: 0, width: N, height: N))
@@ -115,8 +117,9 @@ enum Sticker {
 
 enum Store {
     static let folder: URL = {
-        if let t = ProcessInfo.processInfo.environment["CATCURSOR_DIR"] { return URL(fileURLWithPath: t) }   // tests
-        let u = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Cat Cursor")
+        let u: URL
+        if let t = ProcessInfo.processInfo.environment["CATCURSOR_DIR"], !t.isEmpty { u = URL(fileURLWithPath: t) }   // tests
+        else { u = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Cat Cursor") }
         try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true); return u
     }()
 }

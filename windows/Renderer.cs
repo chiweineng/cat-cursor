@@ -14,11 +14,23 @@ sealed class Surface : IDisposable
     readonly IntPtr dib, old;
     public Surface(int w, int h)
     {
+        if (w <= 0 || h <= 0) throw new InvalidOperationException("Invalid surface size " + w + " x " + h);
         this.w = w; this.h = h; dc = Native.CreateCompatibleDC(IntPtr.Zero);
-        var bi = new Native.BITMAPINFO { size = 40, w = w, h = -h, planes = 1, bpp = 32 };
-        dib = Native.CreateDIBSection(dc, ref bi, 0, out bits, IntPtr.Zero, 0);
-        if (dib == IntPtr.Zero) throw new InvalidOperationException("Windows could not make a picture of " + w + " x " + h);
-        old = Native.SelectObject(dc, dib); bmp = new Bitmap(w, h, w * 4, PixelFormat.Format32bppPArgb, bits);
+        if (dc == IntPtr.Zero) throw new InvalidOperationException("Windows could not create a drawing context");
+        try
+        {
+            var bi = new Native.BITMAPINFO { size = 40, w = w, h = -h, planes = 1, bpp = 32 };
+            dib = Native.CreateDIBSection(dc, ref bi, 0, out bits, IntPtr.Zero, 0);
+            if (dib == IntPtr.Zero || bits == IntPtr.Zero) throw new InvalidOperationException("Windows could not make a picture of " + w + " x " + h);
+            old = Native.SelectObject(dc, dib); bmp = new Bitmap(w, h, w * 4, PixelFormat.Format32bppPArgb, bits);
+        }
+        catch
+        {
+            if (old != IntPtr.Zero) Native.SelectObject(dc, old);
+            if (dib != IntPtr.Zero) Native.DeleteObject(dib);
+            if (dc != IntPtr.Zero) Native.DeleteDC(dc);
+            throw;
+        }
     }
     public unsafe void Clear() { var p = (uint*)bits; for (int i = 0; i < w * h; i++) p[i] = 0; }
     public void Dispose() { bmp.Dispose(); Native.SelectObject(dc, old); Native.DeleteObject(dib); Native.DeleteDC(dc); }
@@ -48,22 +60,38 @@ sealed unsafe class Renderer
     static void Release(ref IntPtr p) { if (p != IntPtr.Zero) { Marshal.Release(p); p = IntPtr.Zero; } }
 
     Renderer() { Create(); }
+    void ReleaseAll()
+    {
+        foreach (var t in targets) Free(t);
+        targets.Clear(); Release(ref cbU); Release(ref cbP); Release(ref vs); Release(ref ps); Release(ref ctx); Release(ref dev);
+    }
     void Create()
     {
-        // 1 = graphics card, 5 = WARP, Windows' own software renderer
-        int hr = D3D11CreateDevice(IntPtr.Zero, 1, IntPtr.Zero, 0x20, IntPtr.Zero, 0, 7, out dev, out _, out ctx);
-        Software = hr < 0;
-        if (hr < 0) Ok(D3D11CreateDevice(IntPtr.Zero, 5, IntPtr.Zero, 0x20, IntPtr.Zero, 0, 7, out dev, out _, out ctx), "Starting Direct3D 11");
-        IntPtr a = Compile("vs", "vs_4_0"), b = Compile("fs", "ps_4_0"), s;
-        Ok(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, IntPtr, IntPtr*, int>)Fn(dev, 12))(dev, Ptr(a), Size(a), IntPtr.Zero, &s), "Vertex shader"); vs = s;
-        Ok(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, IntPtr, IntPtr*, int>)Fn(dev, 15))(dev, Ptr(b), Size(b), IntPtr.Zero, &s), "Pixel shader"); ps = s;
-        Release(ref a); Release(ref b);
-        cbU = Buffer(sizeof(Uniforms)); cbP = Buffer(sizeof(Prim) * 100);
+        IntPtr a = IntPtr.Zero, b = IntPtr.Zero;
+        try
+        {
+            // 1 = graphics card, 5 = WARP, Windows' own software renderer
+            int hr = D3D11CreateDevice(IntPtr.Zero, 1, IntPtr.Zero, 0x20, IntPtr.Zero, 0, 7, out dev, out _, out ctx);
+            Software = hr < 0;
+            if (hr < 0) Ok(D3D11CreateDevice(IntPtr.Zero, 5, IntPtr.Zero, 0x20, IntPtr.Zero, 0, 7, out dev, out _, out ctx), "Starting Direct3D 11");
+            a = Compile("vs", "vs_4_0"); b = Compile("fs", "ps_4_0"); IntPtr s;
+            Ok(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, IntPtr, IntPtr*, int>)Fn(dev, 12))(dev, Ptr(a), Size(a), IntPtr.Zero, &s), "Vertex shader"); vs = s;
+            Ok(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, IntPtr, IntPtr*, int>)Fn(dev, 15))(dev, Ptr(b), Size(b), IntPtr.Zero, &s), "Pixel shader"); ps = s;
+            cbU = Buffer(sizeof(Uniforms)); cbP = Buffer(sizeof(Prim) * 100);
+        }
+        catch
+        {
+            ReleaseAll();
+            throw;
+        }
+        finally
+        {
+            Release(ref a); Release(ref b);
+        }
     }
     void Reset()        // the graphics driver was updated or crashed: start over
     {
-        foreach (var t in targets) Free(t);
-        targets.Clear(); Release(ref cbU); Release(ref cbP); Release(ref vs); Release(ref ps); Release(ref ctx); Release(ref dev); Create();
+        ReleaseAll(); Create();
     }
     static IntPtr Ptr(IntPtr blob) => ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr>)Fn(blob, 3))(blob);
     static IntPtr Size(IntPtr blob) => ((delegate* unmanaged[Stdcall]<IntPtr, IntPtr>)Fn(blob, 4))(blob);
@@ -71,8 +99,12 @@ sealed unsafe class Renderer
     {
         byte[] src; using (var r = Assembly.GetExecutingAssembly().GetManifestResourceStream("cat.hlsl")) using (var m = new MemoryStream()) { r.CopyTo(m); src = m.ToArray(); }
         int hr = D3DCompile(src, (IntPtr)src.Length, "cat.hlsl", IntPtr.Zero, IntPtr.Zero, entry, target, 1 << 15, 0, out var code, out var err);
-        if (hr < 0) throw new InvalidOperationException("Shader: " + (err == IntPtr.Zero ? hr.ToString("X8") : Marshal.PtrToStringAnsi(Ptr(err))));
-        Release(ref err); return code;
+        try
+        {
+            if (hr < 0) { Release(ref code); throw new InvalidOperationException("Shader: " + (err == IntPtr.Zero ? hr.ToString("X8") : Marshal.PtrToStringAnsi(Ptr(err)))); }
+            return code;
+        }
+        finally { Release(ref err); }
     }
     IntPtr Buffer(int size)
     {
@@ -87,13 +119,17 @@ sealed unsafe class Renderer
         {
             if (targets.Count >= 6) { targets.Sort((a, b) => a.used.CompareTo(b.used)); Free(targets[0]); targets.RemoveAt(0); }
             t = new Target { w = w, h = h }; IntPtr p;
-            var make = (delegate* unmanaged[Stdcall]<IntPtr, Tex2D*, IntPtr, IntPtr*, int>)Fn(dev, 5);
-            var d = new Tex2D { w = w, h = h, mips = 1, array = 1, format = 87, sampleCount = 1, bind = 0x20 };       // BGRA, render target
-            Ok(make(dev, &d, IntPtr.Zero, &p), "Texture"); t.tex = p;
-            d.usage = 3; d.bind = 0; d.cpu = 0x20000;                                                                  // staging, readable
-            Ok(make(dev, &d, IntPtr.Zero, &p), "Readback texture"); t.staging = p;
-            Ok(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, IntPtr*, int>)Fn(dev, 9))(dev, t.tex, IntPtr.Zero, &p), "Render target"); t.rtv = p;
-            targets.Add(t);
+            try
+            {
+                var make = (delegate* unmanaged[Stdcall]<IntPtr, Tex2D*, IntPtr, IntPtr*, int>)Fn(dev, 5);
+                var d = new Tex2D { w = w, h = h, mips = 1, array = 1, format = 87, sampleCount = 1, bind = 0x20 };       // BGRA, render target
+                Ok(make(dev, &d, IntPtr.Zero, &p), "Texture"); t.tex = p;
+                d.usage = 3; d.bind = 0; d.cpu = 0x20000;                                                                  // staging, readable
+                Ok(make(dev, &d, IntPtr.Zero, &p), "Readback texture"); t.staging = p;
+                Ok(((delegate* unmanaged[Stdcall]<IntPtr, IntPtr, IntPtr, IntPtr*, int>)Fn(dev, 9))(dev, t.tex, IntPtr.Zero, &p), "Render target"); t.rtv = p;
+                targets.Add(t);
+            }
+            catch { Free(t); throw; }
         }
         t.used = ++clock; return t;
     }
@@ -108,6 +144,7 @@ sealed unsafe class Renderer
     }
     bool Try(RigFrame f, Surface to, float scale, float ox, float oy)
     {
+        if (dev == IntPtr.Zero || ctx == IntPtr.Zero || vs == IntPtr.Zero || ps == IntPtr.Zero || cbU == IntPtr.Zero || cbP == IntPtr.Zero) return false;
         var u = f.u; int n = Math.Min(100, f.prims.Count);
         u.view.x = scale; u.view.y = to.h; u.view.z = n; u.headC.x -= ox; u.headC.y -= oy;
         Prim* pr = stackalloc Prim[100];

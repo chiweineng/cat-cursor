@@ -2,6 +2,14 @@ import AppKit
 import Combine
 import ServiceManagement
 
+private struct FailableStyle: Decodable {
+    let value: Style?
+    init(from decoder: Decoder) throws {
+        let c = try decoder.singleValueContainer()
+        value = (try? c.decode(Style.self))?.sanitized()
+    }
+}
+
 final class Model: ObservableObject {
     /// Tests set CATCURSOR_DIR and get their own settings, so they never touch the real ones.
     private let d = ProcessInfo.processInfo.environment["CATCURSOR_DIR"] == nil ? UserDefaults.standard : UserDefaults(suiteName: "local.catcursor.test")!
@@ -9,31 +17,43 @@ final class Model: ObservableObject {
     @Published var custom: [Style] = [] { didSet { scheduleSave() } }
     @Published var selected: String { didSet { d.set(selected, forKey: "selected"); changed() } }
     @Published var enabled: Bool { didSet { d.set(enabled, forKey: "enabled"); onToggle?(enabled) } }
-    @Published var size: Double { didSet { d.set(size, forKey: "size") } }
-    @Published var opacity: Double { didSet { d.set(opacity, forKey: "opacity") } }
+    @Published var size: Double { didSet { d.set(Self.clamp(size, 36...150, fallback: 72), forKey: "size") } }
+    @Published var opacity: Double { didSet { d.set(Self.clamp(opacity, 0.3...1, fallback: 1), forKey: "opacity") } }
     @Published var hidePointer: Bool { didSet { d.set(hidePointer, forKey: "hidePointer") } }
     @Published var showDot: Bool { didSet { d.set(showDot, forKey: "showDot") } }
     @Published var hideTyping: Bool { didSet { d.set(hideTyping, forKey: "hideTyping") } }
     @Published var naps: Bool { didSet { d.set(naps, forKey: "naps") } }
     @Published var sounds: Bool { didSet { d.set(sounds, forKey: "sounds") } }
-    @Published var soundVolume: Double { didSet { d.set(soundVolume, forKey: "soundVolume") } }
+    @Published var soundVolume: Double { didSet { d.set(Self.clamp(soundVolume, 0.05...1, fallback: 0.5), forKey: "soundVolume") } }
     private static let validThemes = ["light", "dark", "system"]
     @Published var theme: String { didSet { let v = Self.validThemes.contains(theme) ? theme : "light"; d.set(v, forKey: "theme"); onTheme?(v) } }
     @Published var loginError: String?
     var onToggle: ((Bool) -> Void)?, onStyle: (() -> Void)?, onTheme: ((String) -> Void)?
     private var saving: DispatchWorkItem?
 
+    static func clamp(_ v: Double, _ r: ClosedRange<Double>, fallback: Double) -> Double {
+        v.isFinite ? min(max(v, r.lowerBound), r.upperBound) : fallback
+    }
+
     init() {
         d.register(defaults: ["selected": "midnight", "enabled": true, "size": 72, "opacity": 1, "hidePointer": true, "showDot": true, "hideTyping": true, "naps": true, "sounds": true, "soundVolume": 0.5, "theme": "light"])
         selected = d.string(forKey: "selected") ?? "midnight"; enabled = d.bool(forKey: "enabled")
-        size = d.double(forKey: "size"); opacity = d.double(forKey: "opacity")
+        size = Self.clamp(d.double(forKey: "size"), 36...150, fallback: 72)
+        opacity = Self.clamp(d.double(forKey: "opacity"), 0.3...1, fallback: 1)
         hidePointer = d.bool(forKey: "hidePointer"); showDot = d.bool(forKey: "showDot"); hideTyping = d.bool(forKey: "hideTyping"); naps = d.bool(forKey: "naps")
-        sounds = d.bool(forKey: "sounds"); soundVolume = d.double(forKey: "soundVolume")
+        sounds = d.bool(forKey: "sounds"); soundVolume = Self.clamp(d.double(forKey: "soundVolume"), 0.05...1, fallback: 0.5)
         let savedTheme = d.string(forKey: "theme") ?? "light"
         theme = Self.validThemes.contains(savedTheme) ? savedTheme : "light"
         if let x = try? Data(contentsOf: file) {
-            if let l = try? JSONDecoder().decode([Style].self, from: x) { custom = l }
-            else { try? FileManager.default.copyItem(at: file, to: Store.folder.appendingPathComponent("styles-unreadable-\(Int(Date().timeIntervalSince1970)).json")) }
+            if let decoded = try? JSONDecoder().decode([FailableStyle].self, from: x) {
+                let valid = decoded.compactMap(\.value)
+                if valid.count < decoded.count {
+                    try? FileManager.default.copyItem(at: file, to: Store.folder.appendingPathComponent("styles-unreadable-\(Int(Date().timeIntervalSince1970)).json"))
+                }
+                custom = valid
+            } else {
+                try? FileManager.default.copyItem(at: file, to: Store.folder.appendingPathComponent("styles-unreadable-\(Int(Date().timeIntervalSince1970)).json"))
+            }
         }
     }
     var all: [Style] { Style.builtins + custom }
@@ -69,7 +89,17 @@ final class Model: ObservableObject {
         get { SMAppService.mainApp.status == .enabled }
         set {
             objectWillChange.send(); loginError = nil
-            do { if newValue { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } } catch { loginError = error.localizedDescription }
+            let approvalMsg = "请在“系统设置 › 通用 › 登录项”中允许猫咪光标开机启动。"
+            do {
+                if newValue {
+                    try SMAppService.mainApp.register()
+                    if SMAppService.mainApp.status == .requiresApproval { loginError = approvalMsg }
+                } else {
+                    try SMAppService.mainApp.unregister()
+                }
+            } catch {
+                loginError = (newValue && SMAppService.mainApp.status == .requiresApproval) ? approvalMsg : error.localizedDescription
+            }
         }
     }
     func sound(_ a: Act) { if sounds { Sounds.shared.play(a, current.animal, volume: soundVolume) } }

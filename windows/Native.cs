@@ -54,8 +54,12 @@ static class Native
     [DllImport("dwmapi.dll")] public static extern int DwmFlush();
     [DllImport("shell32.dll")] public static extern int SHQueryUserNotificationState(out int state);
     [DllImport("winmm.dll")] public static extern uint timeBeginPeriod(uint ms);
+    [DllImport("winmm.dll")] public static extern uint timeEndPeriod(uint ms);
+    public delegate bool CtrlHandler(uint type);
+    [DllImport("kernel32.dll", SetLastError = true)] public static extern bool SetConsoleCtrlHandler(CtrlHandler handler, bool add);
 
-    public static double Scale(POINT p) => GetDpiForMonitor(MonitorFromPoint(p, 2), 0, out var x, out _) == 0 && x > 0 ? x / 96.0 : 1;
+    public static double ScaleForMonitor(IntPtr monitor) => monitor != IntPtr.Zero && GetDpiForMonitor(monitor, 0, out var x, out _) == 0 && x > 0 ? x / 96.0 : 1;
+    public static double Scale(POINT p) => ScaleForMonitor(MonitorFromPoint(p, 2));
 }
 
 /// Swaps Windows' arrow for a dot (or for nothing). Text, hand and resize pointers carry meaning, so those stay as they are.
@@ -104,7 +108,7 @@ static class SystemPointer
     }
 }
 
-static class SystemVolume
+sealed class SystemVolume : IDisposable
 {
     [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] class Enumerator { }
     [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
@@ -117,19 +121,37 @@ static class SystemVolume
         [PreserveSig] int RegisterControlChangeNotify(IntPtr n); [PreserveSig] int UnregisterControlChangeNotify(IntPtr n); [PreserveSig] int GetChannelCount(out int n);
         [PreserveSig] int SetMasterVolumeLevel(float db, IntPtr ctx); [PreserveSig] int SetMasterVolumeLevelScalar(float v, IntPtr ctx); [PreserveSig] int GetMasterVolumeLevel(out float db); [PreserveSig] int GetMasterVolumeLevelScalar(out float v);
         [PreserveSig] int SetChannelVolumeLevel(int c, float db, IntPtr ctx); [PreserveSig] int SetChannelVolumeLevelScalar(int c, float v, IntPtr ctx); [PreserveSig] int GetChannelVolumeLevel(int c, out float db); [PreserveSig] int GetChannelVolumeLevelScalar(int c, out float v);
-        [PreserveSig] int SetMute(bool m, IntPtr ctx); [PreserveSig] int GetMute(out bool m);
+        [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool m, IntPtr ctx); [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool m);
     }
-    static IEnumerator all;
-    public static float? Read()
+    IEnumerator all;
+    public float? Read()
     {
+        IDevice d = null; object o = null;
         try
         {
             all = all ?? (IEnumerator)new Enumerator();
-            if (all.GetDefaultAudioEndpoint(0, 1, out var d) != 0) return null;      // no speakers
-            var iid = typeof(IVolume).GUID; int hr = d.Activate(ref iid, 23, IntPtr.Zero, out var o); Marshal.ReleaseComObject(d);
-            if (hr != 0) return null;
-            var v = (IVolume)o; v.GetMute(out var mute); v.GetMasterVolumeLevelScalar(out var x); Marshal.ReleaseComObject(o); return mute ? 0 : x;
+            if (all.GetDefaultAudioEndpoint(0, 1, out d) != 0 || d == null) return null;      // no speakers
+            var iid = typeof(IVolume).GUID;
+            if (d.Activate(ref iid, 23, IntPtr.Zero, out o) != 0 || o == null) return null;
+            var v = (IVolume)o;
+            if (v.GetMute(out bool mute) != 0 || v.GetMasterVolumeLevelScalar(out float x) != 0) return null;
+            if (float.IsNaN(x) || float.IsInfinity(x)) return null;
+            return mute ? 0f : x;
         }
-        catch (COMException) { all = null; return null; }
+        catch (Exception e) when (e is COMException || e is InvalidComObjectException || e is InvalidCastException)
+        {
+            ReleaseEnumerator();
+            return null;
+        }
+        finally
+        {
+            if (o != null) try { Marshal.ReleaseComObject(o); } catch { }
+            if (d != null) try { Marshal.ReleaseComObject(d); } catch { }
+        }
     }
+    void ReleaseEnumerator()
+    {
+        if (all != null) { try { Marshal.ReleaseComObject(all); } catch { } all = null; }
+    }
+    public void Dispose() => ReleaseEnumerator();
 }

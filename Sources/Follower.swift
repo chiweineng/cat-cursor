@@ -24,11 +24,13 @@ final class Follower {
     private var trail: CGPoint?           // dragged behind the pointer like a leash, so the cat faces where it is going
     private var velocity = 0.0
     private var wanted: Float = -2.3
-    private var downAt: CGPoint?, dragging = false, scrollIdle: Double = 9
+    private var downAt: CGPoint?, dragging = false, auxDownAt: CGPoint?, auxDragging = false, scrollIdle: Double = 9
     private var reversals: [(at: Double, speed: Double)] = [], dirX: CGFloat = 0, runX: CGFloat = 0, runStart: Double = 0
     private var clock: Double = 0, cooldown: Double = 0, nextStretch = 14.0
 
     func step(_ dt: Double, _ m: MouseSample) {
+        guard dt.isFinite, dt > 0, m.p.x.isFinite, m.p.y.isFinite else { cue = nil; return }
+        let dt = min(dt, 0.05)
         clock += dt; cooldown -= dt; cue = nil
         let from = last ?? m.p; last = m.p
         let dx = m.p.x - from.x, moved = hypot(dx, m.p.y - from.y)
@@ -36,7 +38,7 @@ final class Follower {
         if moved > 0.5 || m.leftClicks + m.rightClicks + m.otherClicks > 0 || m.scroll != 0 { idle = 0 } else { idle += dt }
         if idle < wasIdle { nextStretch = .random(in: 12...17) }
         shrink += ((m.small ? 0.62 : 1) - shrink) * CGFloat(1 - exp(-12 * dt))
-        let k = size * shrink, act = anim.act
+        let k = max(0.2, size) * shrink, act = anim.act
 
         // Shake: several quick left-right reversals. Speed tells petting from shaking.
         if dx != 0 {
@@ -92,9 +94,11 @@ final class Follower {
         anim.push = max(-1, min(1, Float(push / dt) / 2200))
 
         // Pick the move, most urgent first.
-        anim.held = m.left || m.right || m.other
         if m.leftClicks > 0 { downAt = m.p }
         if !m.left { downAt = nil; dragging = false } else if let d = downAt, hypot(m.p.x - d.x, m.p.y - d.y) > 6 { dragging = true }
+        if m.rightClicks > 0 || m.otherClicks > 0 { auxDownAt = m.p; auxDragging = false }
+        if !m.right && !m.other { auxDownAt = nil; auxDragging = false }
+        else if let d = auxDownAt, hypot(m.p.x - d.x, m.p.y - d.y) > 6 { auxDragging = true }
         scrollIdle = m.scroll != 0 ? 0 : scrollIdle + dt
         let moving = unit > 26 || err > 9 * k
         if let s = shake {
@@ -111,7 +115,9 @@ final class Follower {
             anim.play(.meow, restart: true); cue = .meow
             if again { anim.step(0.13) }          // already talking: skip the pop-in
         }
-        else if act.duration != nil, !anim.finished, !(moving && (act == .stretch || act == .wake) && dist > 70 * k) { }
+        else if act.duration != nil, !anim.finished,
+                !(moving && (act == .stretch || act == .wake) && dist > 70 * k),
+                !(auxDragging && (act == .rightPaw || act == .bothPaws)) { }
         else if scrollIdle < 0.32, abs(m.scroll) > 0 || act == .roll { if act != .roll { cue = .roll }; anim.play(.roll) }
         else if moving {
             if act == .sleep, anim.t > 3, dist < 90 * k { anim.play(.wake) }
@@ -123,9 +129,18 @@ final class Follower {
         else if idle > 6 { if idle > nextStretch { nextStretch = idle + .random(in: 14...24); anim.play(.stretch, restart: true) } else { anim.play(.sit) } }
         else { anim.play(.idle) }
 
+        switch anim.act {
+        case .leftPaw: anim.held = m.left && !dragging
+        case .rightPaw: anim.held = m.right && !auxDragging
+        case .bothPaws: anim.held = m.other && !auxDragging
+        default: anim.held = false
+        }
         anim.gait = anim.act == .run ? Float(min(3.4, max(2, unit / 120))) : Float(min(2.6, max(1.1, unit / 55)))
         if m.scroll != 0 { anim.rollSpeed = max(4, min(16, Float(abs(m.scroll)) * 1.1 + 4)) * (m.scroll > 0 ? -1 : 1) }
         anim.step(Float(dt))
     }
-    func jump(to p: CGPoint) { pos = p; last = p }
+    func jump(to p: CGPoint) {
+        pos = p; last = p; trail = nil; reversals.removeAll()
+        downAt = nil; dragging = false; auxDownAt = nil; auxDragging = false; idle = 0
+    }
 }

@@ -630,14 +630,16 @@ static class UiTheme
         dropDown.Font = PickGdiFont(9.5f);
     }
 
+    static DrawingFont cachedMenuFont;
     static DrawingFont PickGdiFont(float sizePt)
     {
+        if (cachedMenuFont != null) return cachedMenuFont;
         foreach (var name in new[] { "Noto Sans SC", "Microsoft YaHei UI", "Segoe UI" })
         {
-            try { using (var fam = new System.Drawing.FontFamily(name)) return new DrawingFont(fam, sizePt, System.Drawing.FontStyle.Regular); }
+            try { using (var fam = new System.Drawing.FontFamily(name)) return cachedMenuFont = new DrawingFont(fam, sizePt, System.Drawing.FontStyle.Regular); }
             catch (ArgumentException) { }
         }
-        return System.Drawing.SystemFonts.MenuFont;
+        return cachedMenuFont = System.Drawing.SystemFonts.MenuFont;
     }
 
     sealed class TrayMenuRenderer : ToolStripProfessionalRenderer

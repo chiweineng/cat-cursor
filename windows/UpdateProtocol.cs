@@ -303,7 +303,7 @@ static class UpdateProtocol
     public static string HashFile(string path)
     {
         using (var sha = SHA256.Create())
-        using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+        using (var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
         {
             byte[] hash = sha.ComputeHash(file);
             return BitConverter.ToString(hash).Replace("-", "").ToLowerInvariant();
@@ -360,7 +360,8 @@ static class UpdateProtocol
         error is IOException || error is InvalidDataException || error is UnauthorizedAccessException ||
         error is HttpRequestException || error is OperationCanceledException || error is TimeoutException ||
         error is CryptographicException || error is FormatException || error is ArgumentException ||
-        error is InvalidOperationException || error is Win32Exception || error is WebException;
+        error is InvalidOperationException || error is Win32Exception || error is WebException ||
+        error is OverflowException || error is InvalidCastException;
 
     public static void Log(string message, Exception error = null)
     {
@@ -540,7 +541,7 @@ sealed partial class UpdateClient : IDisposable
             StateUnreadable = false;
             return (release, false);
         }
-        finally { operations.Release(); }
+        finally { try { operations.Release(); } catch (ObjectDisposedException) { } }
     }
 
     public void Defer()

@@ -40,10 +40,10 @@ sealed class UpdateController : IDisposable
         this.client = client ?? new UpdateClient();
 
         initialDelay = new DispatcherTimer(DispatcherPriority.Background, dispatcher) { Interval = TimeSpan.FromSeconds(3) };
-        initialDelay.Tick += async (o, e) => { initialDelay.Stop(); if (model.set.autoCheckUpdates) await CheckAsync(false); };
+        initialDelay.Tick += async (o, e) => { initialDelay.Stop(); try { if (model.set.autoCheckUpdates || client.Mandatory) await CheckAsync(false); } catch (Exception ex) { UpdateProtocol.Log("Initial update timer error", ex); } };
 
         periodicChecks = new DispatcherTimer(DispatcherPriority.Background, dispatcher) { Interval = TimeSpan.FromHours(4) };
-        periodicChecks.Tick += async (o, e) => { if (model.set.autoCheckUpdates) await CheckAsync(false); };
+        periodicChecks.Tick += async (o, e) => { try { if (model.set.autoCheckUpdates || client.Mandatory) await CheckAsync(false); } catch (Exception ex) { UpdateProtocol.Log("Periodic update timer error", ex); } };
 
         if (this.client.StateUnreadable)
             SetStatus("更新状态无法读取，请点击检查更新", "检查更新…");
@@ -73,7 +73,11 @@ sealed class UpdateController : IDisposable
             {
                 File.WriteAllText(shown, id);
                 if (job.phase == "completed")
+                {
                     SetStatus("已更新至 v" + UpdateProtocol.CurrentVersionText, "检查更新…");
+                    try { UpdateInstaller.Cleanup(job); } catch (Exception ex) when (UpdateProtocol.IsExpectedFailure(ex)) { }
+                    try { string pkg = Path.Combine(UpdateFiles.Root, "package.exe"); if (File.Exists(pkg)) File.Delete(pkg); } catch (Exception ex) when (UpdateProtocol.IsExpectedFailure(ex)) { }
+                }
                 else
                 {
                     SetStatus("上次更新未完成，已保留原版本", "检查更新…");
@@ -170,6 +174,7 @@ sealed class UpdateController : IDisposable
             }
         }
 
+        bool retryMandatory = false;
         busy = true;
         NotifyChanged();
         try
@@ -183,17 +188,22 @@ sealed class UpdateController : IDisposable
         }
         catch (Exception e) when (UpdateProtocol.IsExpectedFailure(e))
         {
-            RecordFailure(release.latestVersion);
+            if (e is InvalidDataException || e is System.Security.Cryptography.CryptographicException)
+                RecordFailure(release.latestVersion);
             HandleFailure(e, !automatic);
             if (client.Mandatory && !disposed)
             {
                 var retry = MessageBox.Show("更新下载未完成，是否重试？选择“否”将退出猫咪光标。", "必须更新", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
-                if (retry == MessageBoxResult.Yes) offeredKey = null;
+                if (retry == MessageBoxResult.Yes) { offeredKey = null; retryMandatory = true; }
                 else exitApp();
             }
             return;
         }
-        finally { busy = false; NotifyChanged(); }
+        finally
+        {
+            busy = false; NotifyChanged();
+            if (retryMandatory && !disposed) _ = dispatcher.BeginInvoke(new Action(CheckManual));
+        }
 
         if (!disposed && !string.IsNullOrEmpty(downloadedPath))
             await InstallAsync(background: automatic);
@@ -202,6 +212,7 @@ sealed class UpdateController : IDisposable
     async Task InstallAsync(bool background)
     {
         if (busy || installing || disposed) return;
+        bool retryMandatory = false;
         busy = true;
         installing = true;
         SetStatus("正在准备替换并重启…", "正在安装更新…");
@@ -222,7 +233,7 @@ sealed class UpdateController : IDisposable
             if (client.Mandatory && !disposed)
             {
                 var retry = MessageBox.Show("更新安装未能启动，旧版文件已保留。是否重试？选择“否”将退出猫咪光标。", "必须更新", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No);
-                if (retry == MessageBoxResult.Yes) offeredKey = null;
+                if (retry == MessageBoxResult.Yes) { offeredKey = null; retryMandatory = true; }
                 else exitApp();
             }
         }
@@ -230,6 +241,7 @@ sealed class UpdateController : IDisposable
         {
             busy = false;
             NotifyChanged();
+            if (retryMandatory && !disposed) _ = dispatcher.BeginInvoke(new Action(CheckManual));
         }
     }
 
@@ -276,7 +288,8 @@ sealed class UpdateController : IDisposable
         disposed = true;
         initialDelay.Stop();
         periodicChecks.Stop();
-        lifetime.Cancel();
+        try { lifetime.Cancel(); } catch (ObjectDisposedException) { }
+        lifetime.Dispose();
         client.Dispose();
     }
 }

@@ -217,11 +217,8 @@ final class Renderer {
     }
 
     private func encode(_ f: RigFrame, to tex: MTLTexture, scale: Float, offset: V2 = V2()) -> MTLCommandBuffer? {
-        guard let cb = queue.makeCommandBuffer() else { return nil }
-        let rp = MTLRenderPassDescriptor()
-        rp.colorAttachments[0].texture = tex; rp.colorAttachments[0].loadAction = .clear; rp.colorAttachments[0].storeAction = .store
-        guard let e = cb.makeRenderCommandEncoder(descriptor: rp) else { return nil }
         var u = f.u, prims = f.prims
+        guard !prims.isEmpty else { return nil }
         u.view.x = scale; u.view.y = Float(tex.height)
         if offset != V2() {
             for i in prims.indices {
@@ -230,9 +227,13 @@ final class Renderer {
             }
             u.headC.x -= offset.x; u.headC.y -= offset.y
         }
+        guard let buf = device.makeBuffer(bytes: prims, length: MemoryLayout<Prim>.stride * prims.count, options: .storageModeShared),
+              let cb = queue.makeCommandBuffer() else { return nil }
+        let rp = MTLRenderPassDescriptor()
+        rp.colorAttachments[0].texture = tex; rp.colorAttachments[0].loadAction = .clear; rp.colorAttachments[0].storeAction = .store
+        guard let e = cb.makeRenderCommandEncoder(descriptor: rp) else { return nil }
         e.setRenderPipelineState(pipe)
         e.setFragmentBytes(&u, length: MemoryLayout<Uniforms>.stride, index: 0)
-        let buf = device.makeBuffer(bytes: prims, length: MemoryLayout<Prim>.stride * prims.count, options: .storageModeShared)
         e.setFragmentBuffer(buf, offset: 0, index: 1)
         e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
         e.endEncoding()
