@@ -8,7 +8,7 @@ static class Effects
 {
     static readonly Color White = Style.Rgb("FAFAF7");
     static readonly FontFamily Bubble = PickFont("Comic Sans MS", "Segoe Print", "Segoe UI Black", "Segoe UI");
-    static readonly FontFamily BubbleCjk = PickFont("Microsoft YaHei UI", "Microsoft YaHei", "SimHei", "Segoe UI");
+    static readonly FontFamily BubbleCjk = PickFont("Noto Sans SC", "Microsoft YaHei UI", "Microsoft YaHei", "SimHei", "Segoe UI");
     static FontFamily PickFont(params string[] names) => names.Select(n => { try { return new FontFamily(n); } catch (ArgumentException) { return null; } }).FirstOrDefault(f => f != null) ?? FontFamily.GenericSansSerif;
     static bool HasNonAscii(string s) => !string.IsNullOrEmpty(s) && s.Any(ch => ch > 127);
     static (FontFamily font, float em) FontFor(string s, float size) => HasNonAscii(s) ? (BubbleCjk, size * 0.82f) : (Bubble, size);

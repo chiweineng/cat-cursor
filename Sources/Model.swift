@@ -17,16 +17,20 @@ final class Model: ObservableObject {
     @Published var naps: Bool { didSet { d.set(naps, forKey: "naps") } }
     @Published var sounds: Bool { didSet { d.set(sounds, forKey: "sounds") } }
     @Published var soundVolume: Double { didSet { d.set(soundVolume, forKey: "soundVolume") } }
+    private static let validThemes = ["light", "dark", "system"]
+    @Published var theme: String { didSet { let v = Self.validThemes.contains(theme) ? theme : "light"; d.set(v, forKey: "theme"); onTheme?(v) } }
     @Published var loginError: String?
-    var onToggle: ((Bool) -> Void)?, onStyle: (() -> Void)?
+    var onToggle: ((Bool) -> Void)?, onStyle: (() -> Void)?, onTheme: ((String) -> Void)?
     private var saving: DispatchWorkItem?
 
     init() {
-        d.register(defaults: ["selected": "midnight", "enabled": true, "size": 72, "opacity": 1, "hidePointer": true, "showDot": true, "hideTyping": true, "naps": true, "sounds": true, "soundVolume": 0.5])
+        d.register(defaults: ["selected": "midnight", "enabled": true, "size": 72, "opacity": 1, "hidePointer": true, "showDot": true, "hideTyping": true, "naps": true, "sounds": true, "soundVolume": 0.5, "theme": "light"])
         selected = d.string(forKey: "selected") ?? "midnight"; enabled = d.bool(forKey: "enabled")
         size = d.double(forKey: "size"); opacity = d.double(forKey: "opacity")
         hidePointer = d.bool(forKey: "hidePointer"); showDot = d.bool(forKey: "showDot"); hideTyping = d.bool(forKey: "hideTyping"); naps = d.bool(forKey: "naps")
         sounds = d.bool(forKey: "sounds"); soundVolume = d.double(forKey: "soundVolume")
+        let savedTheme = d.string(forKey: "theme") ?? "light"
+        theme = Self.validThemes.contains(savedTheme) ? savedTheme : "light"
         if let x = try? Data(contentsOf: file) {
             if let l = try? JSONDecoder().decode([Style].self, from: x) { custom = l }
             else { try? FileManager.default.copyItem(at: file, to: Store.folder.appendingPathComponent("styles-unreadable-\(Int(Date().timeIntervalSince1970)).json")) }

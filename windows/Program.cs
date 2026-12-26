@@ -22,14 +22,25 @@ static class Program
     {
         string After(string flag) { int i = Array.IndexOf(args, flag); return i >= 0 && i + 1 < args.Length ? args[i + 1] : null; }
         if (After("--guard") is string pid) return Guard(int.Parse(pid));
-        bool testing = args.Any(a => a.EndsWith("test") || a == "--sheet" || a == "--icon");
+        if (After("--apply-update") is string jobId) return UpdateInstaller.Apply(jobId);
+        bool testing = args.Any(a => a.EndsWith("test") || a == "--sheet" || a == "--icon" || a == "--verify-release");
         try
         {
             if (After("--sheet") is string sheet) { Still.Sheet(sheet); return 0; }
             if (After("--icon") is string icon) { Still.Ico(Style.Builtins[0], icon); return 0; }
+            if (Array.IndexOf(args, "--verify-release") is int vr && vr >= 0 && vr + 2 < args.Length)
+            {
+                bool passed = UpdateProtocol.VerifyOfflineRelease(args[vr + 1], args[vr + 2], out string summary);
+                AttachConsole(-1);
+                try { Console.OutputEncoding = System.Text.Encoding.UTF8; } catch { }
+                Console.WriteLine(summary);
+                if (!passed) File.AppendAllText(Path.Combine(Path.GetTempPath(), "catcursor-error.txt"), summary + "\n");
+                return passed ? 0 : 1;
+            }
             if (After("--logictest") is string log) return SelfTest.Logic(log) ? 0 : 1;
             if (After("--screentest") is string shots) return SelfTest.Screen(shots) ? 0 : 1;
             if (After("--studiotest") is string win) return SelfTest.StudioTest(win) ? 0 : 1;
+            if (After("--updatetest") is string udir) return SelfTest.UpdateTest(udir) ? 0 : 1;
             return Run(args);
         }
         catch (Exception e)
@@ -42,6 +53,10 @@ static class Program
 
     static int Run(string[] args)
     {
+        int hi = Array.IndexOf(args, "--update-health");
+        string healthJobId = hi >= 0 && hi + 1 < args.Length ? args[hi + 1] : null;
+        if (UpdateInstaller.RecoverAtStartup(args, healthJobId)) return 0;
+
         using (var one = new Mutex(true, Id, out bool first)) using (var show = new EventWaitHandle(false, EventResetMode.AutoReset, Id + ".Show"))
         {
             if (!first) { show.Set(); return 0; }       // already running: just open its window
@@ -50,14 +65,20 @@ static class Program
             Process.Start(new ProcessStartInfo(Exe, "--guard " + Process.GetCurrentProcess().Id) { UseShellExecute = false });
             Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
             var app = new System.Windows.Application { ShutdownMode = System.Windows.ShutdownMode.OnExplicitShutdown };
-            var model = new Model(); var overlay = new Overlay(model); tray = new Tray(model, overlay, app);
+            var model = new Model(); var overlay = new Overlay(model);
+            UpdateController updater = null;
+            Action shutdown = () => { overlay.Stop(); model.Save(); tray?.CloseStudio(); app.Shutdown(); };
+            updater = new UpdateController(model, app.Dispatcher, () => tray?.CurrentStudio, shutdown);
+            tray = new Tray(model, overlay, app, updater);
             model.Toggled += () => { if (model.set.enabled) overlay.Start(); else overlay.Stop(); };
             if (model.set.enabled) overlay.Start();
             if (!args.Contains("--background")) tray.OpenStudio();
+            if (!string.IsNullOrEmpty(healthJobId)) UpdateInstaller.ReportHealthy(healthJobId);
+            updater.Start();
             app.SessionEnding += (o, e) => { overlay.Stop(); model.Save(); };
             var wait = ThreadPool.RegisterWaitForSingleObject(show, (o, t) => app.Dispatcher.BeginInvoke(new Action(tray.OpenStudio)), null, -1, false);
             app.Run();
-            wait.Unregister(null); overlay.Stop(); model.Save(); tray.Dispose(); return 0;
+            wait.Unregister(null); updater.Dispose(); overlay.Stop(); model.Save(); tray.Dispose(); return 0;
         }
     }
 
@@ -82,11 +103,13 @@ static class Program
 /// The icon in the corner of the taskbar, its menu, and the shortcut.
 sealed class Tray : NativeWindow, IDisposable
 {
-    readonly Model model; readonly Overlay overlay; readonly System.Windows.Application app; readonly NotifyIcon icon; Studio studio; string drawn; IntPtr handle;
+    readonly Model model; readonly Overlay overlay; readonly System.Windows.Application app; readonly UpdateController updater; readonly NotifyIcon icon; Studio studio; string drawn; IntPtr handle;
 
-    public Tray(Model m, Overlay o, System.Windows.Application a)
+    public System.Windows.Window CurrentStudio => studio;
+
+    public Tray(Model m, Overlay o, System.Windows.Application a, UpdateController u)
     {
-        model = m; overlay = o; app = a; CreateHandle(new CreateParams());
+        model = m; overlay = o; app = a; updater = u; CreateHandle(new CreateParams());
         Native.RegisterHotKey(Handle, 1, 0x4000 | 1 | 2 | 4, 'C');       // Ctrl + Alt + Shift + C
         icon = new NotifyIcon { Text = "猫咪光标", ContextMenuStrip = new ContextMenuStrip { ImageScalingSize = new Size(28, 28) } };
         icon.MouseClick += (s, e) => { if (e.Button == MouseButtons.Left) OpenStudio(); };
@@ -103,19 +126,34 @@ sealed class Tray : NativeWindow, IDisposable
     }
     void Fill(ToolStripItemCollection l)
     {
-        void Add(string t, Action a, bool on = false, string keys = null, bool ok = true) => l.Add(new ToolStripMenuItem(t, null, (s, e) => a()) { Checked = on, ShortcutKeyDisplayString = keys, Enabled = ok });
+        bool dark = UiTheme.IsDark(model.set.theme);
+        UiTheme.StyleTrayMenu(icon.ContextMenuStrip, dark);
+        var itemPad = new Padding(4, 3, 4, 3);
+        ToolStripMenuItem Add(string t, Action a, bool on = false, string keys = null, bool ok = true)
+        {
+            var item = new ToolStripMenuItem(t, null, (s, e) => a()) { Checked = on, ShortcutKeyDisplayString = keys, Enabled = ok, Padding = itemPad };
+            l.Add(item);
+            return item;
+        }
         l.Clear();
         Add(model.set.enabled ? "关闭猫咪光标" : "开启猫咪光标", () => model.Toggle(!model.set.enabled), false, "Ctrl+Alt+Shift+C"); l.Add(new ToolStripSeparator());
-        var styles = new ToolStripMenuItem("样式"); ((ToolStripDropDownMenu)styles.DropDown).ImageScalingSize = new Size(28, 28);
-        foreach (var s in model.All) { string id = s.id; styles.DropDownItems.Add(new ToolStripMenuItem(s.name, Studio.ThumbPicture(s, 56), (o, e) => model.Select(id)) { Checked = id == model.Current.id }); }
+        var styles = new ToolStripMenuItem("样式") { Padding = itemPad };
+        var stylesDrop = (ToolStripDropDownMenu)styles.DropDown;
+        stylesDrop.ImageScalingSize = new Size(28, 28);
+        UiTheme.StyleTrayDropDown(stylesDrop, dark);
+        foreach (var s in model.All) { string id = s.id; styles.DropDownItems.Add(new ToolStripMenuItem(s.name, Studio.ThumbPicture(s, 56), (o, e) => model.Select(id)) { Checked = id == model.Current.id, Padding = itemPad }); }
         l.Add(styles);
         Add(overlay.HasYarn ? "收起毛线球" : "丢个毛线球", overlay.ToggleYarn, ok: model.set.enabled);
         Add("音效", () => { model.set.sounds = !model.set.sounds; model.SaveSoon(); model.Sound(Act.meow); }, model.set.sounds); l.Add(new ToolStripSeparator());
-        Add("自定义…", OpenStudio); Add("退出猫咪光标", app.Shutdown);
+        Add("自定义…", OpenStudio);
+        Add(updater != null ? updater.MenuLabel : "检查更新…", () => updater?.CheckManual(), ok: updater != null && !updater.Busy);
+        var quit = Add("退出猫咪光标", app.Shutdown);
+        quit.ForeColor = UiPalette.GdiColor(UiTheme.ForDark(dark).DangerHex);
     }
+    public void CloseStudio() { if (studio != null) { studio.Close(); studio = null; } }
     public void OpenStudio()
     {
-        if (studio == null) { studio = new Studio(model); studio.Closed += (o, e) => studio = null; System.Windows.Forms.Integration.ElementHost.EnableModelessKeyboardInterop(studio); }
+        if (studio == null) { studio = new Studio(model, 0, updater, () => overlay.HasYarn, overlay.ToggleYarn); studio.Closed += (o, e) => studio = null; System.Windows.Forms.Integration.ElementHost.EnableModelessKeyboardInterop(studio); }
         if (studio.WindowState == System.Windows.WindowState.Minimized) studio.WindowState = System.Windows.WindowState.Normal;
         studio.Show(); studio.Activate();
     }

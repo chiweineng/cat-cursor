@@ -15,6 +15,9 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         let menu = NSMenu(); menu.delegate = self; item.menu = menu
         model.onToggle = { [weak self] on in on ? self?.overlay.start() : self?.overlay.stop() }
         model.onStyle = { [weak self] in self?.refreshIcons() }
+        model.onTheme = { [weak self] theme in
+            if let w = self?.window { self?.applyWindowTheme(theme, to: w) }
+        }
         refreshIcons(); registerHotKey(); buildMainMenu()
         if CommandLine.arguments.contains("--selftest") { SelfTest.run(overlay, model) ; return }
         if let i = CommandLine.arguments.firstIndex(of: "--film") { openStudio(); SelfTest.film(self, CommandLine.arguments[i + 1]); return }
@@ -63,11 +66,28 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
     @objc func yarn() { overlay.yarn.present ? overlay.yarn.remove() : overlay.yarn.toss(from: NSEvent.mouseLocation) }
     @objc func quit() { NSApp.terminate(nil) }
 
+    private func applyWindowTheme(_ theme: String, to w: NSWindow) {
+        switch theme {
+        case "dark":
+            w.appearance = NSAppearance(named: .darkAqua)
+            w.backgroundColor = NSColor(hex: "171615")
+        case "light":
+            w.appearance = NSAppearance(named: .aqua)
+            w.backgroundColor = NSColor(hex: "F3F2EE")
+        default:
+            w.appearance = nil
+            w.backgroundColor = NSColor(name: nil) { appearance in
+                appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(hex: "171615") : NSColor(hex: "F3F2EE")
+            }
+        }
+    }
+
     @objc func openStudio() {
         if window == nil {
-            let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 940, height: 730), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+            let w = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 980, height: 760), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
             w.title = "猫咪光标"; w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.isReleasedWhenClosed = false; w.delegate = self
-            w.backgroundColor = NSColor(hex: "E8E8E8"); w.contentView = NSHostingView(rootView: Studio(model: model)); w.center(); window = w
+            applyWindowTheme(model.theme, to: w)
+            w.contentView = NSHostingView(rootView: Studio(model: model)); w.center(); window = w
         }
         NSApp.setActivationPolicy(.regular); window?.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
     }

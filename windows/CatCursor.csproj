@@ -22,9 +22,12 @@
     <GenerateSupportedRuntime>true</GenerateSupportedRuntime>
   </PropertyGroup>
   <ItemGroup>
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.Security" />
     <Reference Include="System.Web.Extensions" />
     <Reference Include="WindowsFormsIntegration" />
     <EmbeddedResource Include="cat.hlsl" LogicalName="cat.hlsl" />
+    <EmbeddedResource Include="UpdatePublicKey.txt" LogicalName="UpdatePublicKey.txt" />
     <EmbeddedResource Include="..\Sounds\*.wav" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

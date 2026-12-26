@@ -27,7 +27,7 @@
 
 ## 关闭与隐私说明
 
-应用不申请额外权限，也不会联网。在 macOS 上，可按 `Control + Option + Command + C` 或通过顶部菜单栏图标随时关闭；退出应用后即可恢复系统默认指针。
+应用不申请额外权限，也不会收集或上传任何个人数据；Windows 端仅在检查应用更新时连接固定更新源（可在 **光标设置** 中随时关闭「自动检查更新」）。在 macOS 上，可按 `Control + Option + Command + C` 或通过顶部菜单栏图标随时关闭；退出应用后即可恢复系统默认指针。
 
 ## 互动功能
 
@@ -71,6 +71,32 @@
 | `Powers.swift` | 超级英雄特效系统 |
 
 Windows 版本位于 `windows/` 目录（C# / .NET Framework 4.8，无额外 NuGet 依赖）。在 Windows 上运行 `dotnet build windows` 即可构建，GitHub Actions 也会对每次变更自动执行构建与测试。
+
+### Windows 自动更新与签名发布
+
+Windows 端内置基于 **RSA-3072 + SHA-256 签名清单** 的自动更新能力，固定更新源为 `https://cat.icodex.fun/updates/windows/stable.json`，支持：
+- **防篡改 / 防降级 / 防重放**：客户端内嵌公钥（`windows/UpdatePublicKey.txt`），强制校验清单签名、有效期（最长 90 天）、单调递增序号、同域 HTTPS 下载地址（禁止重定向）与 EXE 的大小、SHA-256 及内置版本号；
+- **断点续传与原子替换回滚**：支持 HTTP Range 206 断点续传；替换前同卷预暂存、退出时自动恢复系统指针、由临时执行器原子替换并启动新版健康检查，若新版启动异常或超时则自动原子回滚到旧版并保留全部样式配置；
+- **可控提醒**：托盘菜单与「光标设置」均支持手动检查更新，普通更新支持「今日稍后提醒」，亦支持 `auto` 静默更新与 `minimumVersion` 强制更新策略。
+
+签发新版本更新源示例（需 PowerShell 7 `pwsh`，私钥经当前用户 DPAPI 加密存放在仓库外 `%LOCALAPPDATA%\CatCursorPublishing\release-private.bin`）：
+
+```powershell
+# 1. 首次初始化签名密钥对（已有公钥时切勿随意重生成）
+pwsh -File scripts/new-update-signing-key.ps1
+
+# 2. 构建新版本（先递增 windows/CatCursor.csproj 的 <Version>）
+dotnet build windows -c Release -o windows/out
+
+# 3. 签发 stable.json、不可变版本化 EXE 与 SHA256SUMS.txt，并自动执行离线验签核验
+pwsh -File scripts/publish-update.ps1 `
+  -Executable "windows/out/Cat Cursor.exe" `
+  -Mode prompt `
+  -MinimumVersion 1.3.0 `
+  -Notes "本次更新说明"
+```
+
+签发完成后，将 `dist/update-feed/` 中的 `CatCursor-<版本>-win.exe` 与 `SHA256SUMS.txt` 先上传至 `/updates/windows/`，最后原子替换 `stable.json` 即可。
 
 在 macOS 上，自定义样式保存在 `~/Library/Application Support/Cat Cursor/styles.json`；在 Windows 上保存在 `%APPDATA%\Cat Cursor\styles.json`（两端配置格式互通）。在 macOS 上运行 `CATCURSOR_DIR=$(mktemp -d) "build/Cat Cursor.app/Contents/MacOS/CatCursor" --logictest` 可在不移动真实指针的情况下运行逻辑自测。`promo/` 目录用于生成宣传视频与展示图，`promo/sound.py` 用于合成所有音效与配乐。
 
