@@ -14,7 +14,7 @@ static class Still
     public static void Live(Surface to, Animator a, Style s, float scale, float ox = 0, float oy = 0, bool bones = false)
     {
         bool pic = s.animal == Animal.picture;
-        var f = Rig.Build(a.pose, s, a.heading + a.spin, a.eyes, a.act == Act.loading ? M.frac(a.time * 1.1f) : -1, a.time);
+        var f = Rig.Build(a.pose, s, a.heading + a.spin, a.eyes, a.act == Act.loading ? M.frac((float)((a.time * 1.1) % 1.0)) : -1, a.RigTime);
         if (pic) to.Clear(); else Renderer.Shared.Draw(f, to, scale, ox, oy);
         if (!pic && !bones && !Effects.Active(a)) return;
         using (var g = Graphics.FromImage(to.bmp)) { Effects.Setup(g, to.h, scale, ox, oy); if (pic) Sticker.Draw(g, a, s); Effects.Draw(g, a, f, s, bones && !pic); }
@@ -134,7 +134,7 @@ static class Sticker
                     using (var i = System.Drawing.Image.FromFile(Path.Combine(Store.Folder, Path.GetFileName(s.imageFile)))) using (var q = Graphics.FromImage(art.bmp))
                     { float k = Math.Min(300f / i.Width, 300f / i.Height), w = i.Width * k, h = i.Height * k; q.InterpolationMode = InterpolationMode.HighQualityBicubic; q.DrawImage(i, 180 - w / 2, 330 - h, w, h); done = true; }
                 }
-                catch (Exception e) when (e is IOException || e is OutOfMemoryException || e is ArgumentException) { }     // the picture was removed or is damaged
+                catch (Exception e) when (e is IOException || e is OutOfMemoryException || e is ArgumentException || e is UnauthorizedAccessException || e is System.Runtime.InteropServices.ExternalException) { }     // the picture was removed, restricted, or damaged
             if (!done) ColorText.Draw(art, string.IsNullOrEmpty(s.emoji) ? "\U0001F43E" : s.emoji, 230);
             var edge = Style.Rgb(s.outline); float width = 10 * s.outlineWidth;
             var tint = new ColorMatrix(new[] { new float[5], new float[5], new float[5], new float[] { 0, 0, 0, 1, 0 }, new[] { edge.R / 255f, edge.G / 255f, edge.B / 255f, 0, 1 } });

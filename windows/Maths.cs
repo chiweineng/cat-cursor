@@ -13,7 +13,7 @@ struct V3
     public static V3 operator -(V3 a, V3 b) => new V3(a.x - b.x, a.y - b.y, a.z - b.z);
     public static V3 operator *(V3 a, float k) => new V3(a.x * k, a.y * k, a.z * k);
     public float Length => (float)Math.Sqrt(x * x + y * y + z * z);
-    public V3 Unit => this * (1 / Length);
+    public V3 Unit { get { float l = Length; return l > 1e-6f && !float.IsNaN(l) && !float.IsInfinity(l) ? this * (1f / l) : default; } }
     public static V3 Cross(V3 a, V3 b) => new V3(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
     public static V3 Mix(V3 a, V3 b, float t) => a + (b - a) * t;
 }
@@ -38,7 +38,7 @@ static class M
     public static float clamp01(float x) => clamp(x, 0, 1);
     public static float smooth(float x) { float t = clamp01(x); return t * t * (3 - 2 * t); }
     public static float frac(float x) => x - (float)Math.Floor(x);
-    public static float wrapAngle(float a) { float x = a % (2 * PI); if (x > PI) x -= 2 * PI; if (x < -PI) x += 2 * PI; return x; }
+    public static float wrapAngle(float a) { if (float.IsNaN(a) || float.IsInfinity(a)) return 0; float x = a % (2 * PI); if (x > PI) x -= 2 * PI; if (x < -PI) x += 2 * PI; return x; }
     public static float hypot(float a, float b) => (float)Math.Sqrt(a * a + b * b);
     public static double hypot(double a, double b) => Math.Sqrt(a * a + b * b);
     static readonly Random R = new Random();

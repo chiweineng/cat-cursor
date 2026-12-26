@@ -152,7 +152,7 @@ sealed partial class UpdateClient
                 }
             }
         }
-        finally { operations.Release(); }
+        finally { try { operations.Release(); } catch (ObjectDisposedException) { } }
     }
 
     static void ClearPartial(string partial, string identityPath)
@@ -227,14 +227,19 @@ sealed partial class UpdateClient
                         {
                             byte[] chunk = new byte[81920];
                             long total = offset;
-                            int read;
-                            progress?.Invoke((int)Math.Min(99, total * 100 / release.size));
+                            int read, lastPct = -1;
+                            void ReportProgress()
+                            {
+                                int pct = (int)Math.Min(99, total * 100 / release.size);
+                                if (pct != lastPct) { lastPct = pct; progress?.Invoke(pct); }
+                            }
+                            ReportProgress();
                             while ((read = await input.ReadAsync(chunk, 0, chunk.Length, timeout.Token).ConfigureAwait(false)) != 0)
                             {
                                 total += read;
                                 if (total > release.size) throw new InvalidDataException("下载文件超过声明大小");
                                 await output.WriteAsync(chunk, 0, read, timeout.Token).ConfigureAwait(false);
-                                progress?.Invoke((int)Math.Min(99, total * 100 / release.size));
+                                ReportProgress();
                             }
                             await output.FlushAsync(timeout.Token).ConfigureAwait(false);
                             output.Flush(true);

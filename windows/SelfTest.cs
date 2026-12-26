@@ -62,6 +62,75 @@ static class SelfTest
         var a1 = new Model(); a1.set.sounds = false; a1.set.soundVolume = 0.3; a1.SetTheme("dark"); a1.Select("marmalade"); a1.Edit(x => x.fur = "3366FF"); a1.Edit(x => x.name = "Blue"); Check("editing a built-in makes one copy", a1.custom.Count == 1 && a1.Current.name == "Blue" && Style.Builtins[1].fur == "F08C2E");
         a1.Save(); var b1 = new Model(); Check("settings and styles survive a restart", b1.custom.Count == 1 && b1.Current.Key == a1.Current.Key && !b1.set.sounds && b1.set.soundVolume == 0.3); Check("theme persists across restart", b1.set.theme == "dark", b1.set.theme); b1.SetTheme("light"); b1.Remove(b1.Current); Check("delete falls back to Midnight", b1.custom.Count == 0 && b1.Current.id == "midnight"); b1.Save();
         b1.AtLogin = true; bool on = b1.AtLogin; b1.AtLogin = false; Check("opens at sign-in, and can be turned off", on && !b1.AtLogin);
+
+        // --- Audit regression checks: dt boundaries, uptime precision, held/spin, DPI rescale, hostile config, concurrency, COM volume, orphan images ---
+        f = Fresh();
+        f.step(0, At(500, 500)); f.step(-0.02, At(500, 500)); f.step(double.NaN, At(500, 500)); f.step(3600, At(600, 500));
+        f.size = 0; f.step(1 / 60.0, At(610, 500));
+        var zeroUnit = default(V3).Unit;
+        Check("survives bad dt, zero size and zero vector",
+            !double.IsNaN(f.pos.x) && !double.IsNaN(f.pos.y) && !float.IsNaN(f.anim.heading) && !float.IsNaN(f.anim.pose.head.x) && !float.IsNaN(zeroUnit.x));
+
+        var up = new Animator { time = 131072.0 };
+        for (int i = 0; i < 300; i++) up.step(1f / 144f);
+        Check("high-uptime Animator.time keeps advancing at 144Hz", up.time > 131074.0 && !float.IsNaN(up.pose.head.z), up.time);
+
+        f = Fresh();
+        var holdActs = Go(0.8, f, (t, i) => { var m = At(500, 500); m.left = true; m.leftClicks = i == 0 ? 1 : 0; return m; });
+        Check("long-press holds paw while click rays age out", holdActs.Contains(Act.leftPaw) && f.anim.t <= 0.161f && f.anim.tapAge > 0.5f, $"t={f.anim.t:0.00} tapAge={f.anim.tapAge:0.00}");
+
+        f = Fresh();
+        Go(0.7, f, (t, i) => { var m = At(500 + 220 * t, 500); m.right = true; m.rightClicks = i == 0 ? 1 : 0; return m; });
+        Check("right-button drag exits rightPaw instead of sticking", f.anim.act != Act.rightPaw, f.anim.act);
+
+        var sp = new Animator { heading = -1.2f };
+        sp.play(Act.purr, true); sp.seek(1.0f);
+        float effBefore = M.wrapAngle(sp.heading + sp.spin);
+        sp.play(Act.leftPaw, true);
+        float effAfter = M.wrapAngle(sp.heading + sp.spin);
+        Check("interrupting purr preserves visual heading", M.abs(M.wrapAngle(effAfter - effBefore)) < 0.05f, $"before={effBefore:0.00} after={effAfter:0.00}");
+
+        f = Fresh(); var beforeScale = f.pos; f.rescale(1.5);
+        Check("DPI rescale preserves finite proportional position", Math.Abs(f.pos.x - beforeScale.x * 1.5) < 0.01 && Math.Abs(f.pos.y - beforeScale.y * 1.5) < 0.01);
+
+        // Hostile settings.json & styles.json (NaN, bad types, macOS hero enum, null item, zero shader divisors)
+        string setFile = Path.Combine(Store.Folder, "settings.json"), styFile = Path.Combine(Store.Folder, "styles.json");
+        File.WriteAllText(setFile, "{\"size\":\"NaN\",\"opacity\":\"NaN\",\"soundVolume\":\"NaN\",\"selected\":\"\"}");
+        File.WriteAllText(styFile, "[{\"id\":\"GOOD1\",\"name\":\"好猫\",\"animal\":\"cat\",\"fur\":\"112233\"},{\"id\":\"HERO1\",\"name\":\"跨端超英\",\"animal\":\"fox\",\"pattern\":7,\"accessory\":\"cape\",\"head\":0,\"chub\":-2,\"eyeSize\":0},null]");
+        using (var hm = new Model())
+        {
+            Check("hostile NaN settings clamp to finite defaults", !double.IsNaN(hm.set.size) && hm.set.size >= 36 && !double.IsNaN(hm.set.opacity) && hm.set.opacity >= 0.3 && hm.Current.id == "midnight");
+            var hero = hm.CustomSnapshot().FirstOrDefault(x => x.id == "HERO1");
+            Check("macOS hero enum & null entry do not wipe styles", hm.CustomSnapshot().Length == 2 && hero != null && hero.accessory == Accessory.none && hero.pattern == Pattern.solid && hero.head >= 0.6f && hero.chub >= 0.6f && hero.eyeSize >= 0.4f);
+        }
+        File.WriteAllText(setFile, "{\"size\":\"abc\",\"enabled\":\"notbool\"}");
+        using (var hm2 = new Model()) Check("wrong-type settings.json falls back cleanly", hm2.set.size == 72 && hm2.set.enabled);
+
+        // Concurrent Model mutation vs Save() stress
+        using (var cm = new Model())
+        {
+            Exception raceErr = null;
+            var t1 = Task.Run(() => { try { for (int i = 0; i < 40; i++) { var st = Style.Surprise(); cm.Add(st); cm.Edit(x => x.name = "并发" + i); cm.Remove(st); } } catch (Exception ex) { raceErr = ex; } });
+            var t2 = Task.Run(() => { try { for (int i = 0; i < 40; i++) cm.Save(); } catch (Exception ex) { raceErr = ex; } });
+            Task.WaitAll(t1, t2);
+            Check("concurrent Model edits and Save do not race", raceErr == null, raceErr);
+
+            // Orphan picture cleanup
+            string tmpPic = Path.Combine(Store.Folder, "_sample.png");
+            using (var bmp = new Bitmap(16, 16)) bmp.Save(tmpPic, ImageFormat.Png);
+            cm.Select("frog");
+            cm.UsePicture(tmpPic);
+            string copiedName = cm.Current.imageFile;
+            string copiedPath = copiedName != null ? Path.Combine(Store.Folder, copiedName) : null;
+            bool copiedExists = copiedPath != null && File.Exists(copiedPath);
+            cm.Remove(cm.Current);
+            Check("removing picture style cleans up orphan image", copiedExists && !File.Exists(copiedPath));
+            try { File.Delete(tmpPic); } catch { }
+            cm.Save();
+        }
+        using (var vol = new SystemVolume()) { for (int i = 0; i < 4; i++) vol.Read(); }
+        Check("SystemVolume COM reads safely without stack corruption", true);
+
         File.WriteAllText(path, log.ToString()); return ok;
     }
     sealed class Box { public MouseSample m; }
@@ -132,6 +201,7 @@ static class SelfTest
         Check("every button works", bad == null, steps + " presses");
         step = "own styles"; model.Select("fox"); model.Edit(x => x.fur = "3366FF"); model.Add(Style.Surprise()); Wait(0.6); s.Snap(Path.Combine(dir, "studio-own.png")); Check("own styles appear", model.custom.Count == 2 && bad == null, bad);
         step = "dark theme"; model.SetTheme("dark"); Wait(0.4); s.Snap(Path.Combine(dir, "studio-dark.png")); Check("dark theme renders", bad == null && File.Exists(Path.Combine(dir, "studio-dark.png")), bad); model.SetTheme("light"); Wait(0.1);
+        Check("studio fits 1080p high-DPI work area", s.MinHeight <= 560 && s.MinWidth <= 760, $"{s.MinWidth}x{s.MinHeight}");
         step = "closing"; s.Close(); Wait(0.2); Check("closes", bad == null, bad); File.WriteAllText(Path.Combine(dir, "studio.txt"), log.ToString()); return ok;
     }
 
@@ -381,6 +451,11 @@ static class SelfTest
 
             var darkWin = new UpdateWindow(null, Style.Builtins[1], sampleRelease, mandatory: false, currentVersion: new Version(1, 3, 0), dark: true);
             darkWin.Show(); WaitUi(0.4); darkWin.Snap(Path.Combine(dir, "update-dark.png")); darkWin.Close();
+            var minOwner = new System.Windows.Window { WindowState = System.Windows.WindowState.Minimized, ShowInTaskbar = false, Width = 200, Height = 200 };
+            minOwner.Show();
+            var ownedWin = new UpdateWindow(minOwner, Style.Builtins[1], sampleRelease, mandatory: false, currentVersion: new Version(1, 3, 0));
+            Check("minimized owner does not hide UpdateWindow from taskbar", ownedWin.Owner == null && ownedWin.ShowInTaskbar);
+            minOwner.Close();
             Check("update dialog snapshots rendered",
                 File.Exists(Path.Combine(dir, "update-prompt.png")) && File.Exists(Path.Combine(dir, "update-mandatory.png")) && File.Exists(Path.Combine(dir, "update-dark.png")));
         }

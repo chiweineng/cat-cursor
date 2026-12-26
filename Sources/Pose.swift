@@ -62,6 +62,8 @@ struct Pose {
 
     /// Moves `a` towards `goal` as if every joint hung on a spring.
     static func spring(_ a: inout Pose, _ v: inout Pose, _ goal: Pose, _ rate: Float, _ dt: Float) {
+        guard dt.isFinite, dt > 0 else { return }
+        let dt = min(dt, 0.05)
         let steps = max(1, Int((dt * 240).rounded(.up))), h = dt / Float(steps)
         withUnsafeMutableBytes(of: &a) { ap in withUnsafeMutableBytes(of: &v) { vp in withUnsafeBytes(of: goal) { gp in withUnsafeBytes(of: speed) { sp in withUnsafeBytes(of: calm) { cp in
             let x = ap.bindMemory(to: Float.self), u = vp.bindMemory(to: Float.self), g = gp.bindMemory(to: Float.self), s = sp.bindMemory(to: Float.self), c = cp.bindMemory(to: Float.self)
@@ -80,7 +82,8 @@ enum EyeMode: Float { case open = 0, happy = 1, closed = 2, dizzy = 3 }
 final class Animator {
     private(set) var act = Act.idle
     private(set) var t: Float = 0
-    private(set) var time: Float = 0
+    private(set) var time: Double = 0
+    var shaderTime: Float { Float(time.truncatingRemainder(dividingBy: 3600)) }
     private(set) var pose = Pose()
     private var motion = Pose.still  // how fast every joint is moving
     var turnRate: Float = 0          // set by the follower: turning speed, and speeding up (+) or braking (-)
@@ -93,12 +96,13 @@ final class Animator {
     var rollSpeed: Float = 5
     var loudness: Float = 0.7
     private(set) var wind: Float = 0 // lifts a cape: 0 hangs, 1 flies straight back
-    private var blinkAt: Float = 2, twitchAt: Float = 3
+    private var blinkAt: Double = 2, twitchAt: Double = 3
 
     var finished: Bool { act.duration.map { t >= $0 } ?? false }
 
     func play(_ a: Act, restart: Bool = false) {
         guard a != act || restart else { return }
+        if act == .purr || act == .fall { heading = wrapAngle(heading + spin) }
         // A kick of squash and stretch sells the change of move.
         switch (act, a) {
         case (.run, .idle), (.run, .walk), (.roll, _): motion.squash -= 2.6
@@ -113,10 +117,12 @@ final class Animator {
         if a == .roll { rollAngle = 0 }
     }
     func snap() { pose = target(); motion = Pose.still }
-    func seek(_ x: Float) { t = x; time = x; phase = x * gait; rollAngle = x * rollSpeed; wind = act == .run ? 1 : act == .walk ? 0.45 : 0; snap() }
+    func seek(_ x: Float) { t = x; time = Double(x); phase = x * gait; rollAngle = x * rollSpeed; wind = act == .run ? 1 : act == .walk ? 0.45 : 0; snap() }
 
     func step(_ dt: Float) {
-        time += dt
+        guard dt.isFinite, dt > 0 else { return }
+        let dt = min(dt, 0.05)
+        time += Double(dt)
         wind += ((act == .run ? 1 : act == .walk || act == .drag ? 0.45 : act == .fall ? 0.7 : 0) - wind) * (1 - exp(-7 * dt))
         let d = act.duration
         // While the button is held, freeze the tap at the moment of contact.
@@ -124,8 +130,8 @@ final class Animator {
         if let d, t > d { t = d }
         phase = frac(phase + gait * dt)
         if act == .roll { rollAngle += rollSpeed * dt }
-        if time > blinkAt + 0.16 { blinkAt = time + .random(in: 1.8...4.5) }
-        if time > twitchAt + 0.25 { twitchAt = time + .random(in: 2.5...6) }
+        if time > blinkAt + 0.16 { blinkAt = time + Double.random(in: 1.8...4.5) }
+        if time > twitchAt + 0.25 { twitchAt = time + Double.random(in: 2.5...6) }
         let rate: Float
         switch act {
         case .leftPaw, .rightPaw, .bothPaws: rate = 46
@@ -173,22 +179,23 @@ final class Animator {
 
     private func target() -> Pose {
         var p = Pose()
-        let breathe = sin(time * 2.4)
+        let breathe = Float(sin(time * 2.4))
         switch act {
         case .idle, .purr, .meow, .leftPaw, .rightPaw, .bothPaws:
             p.head.z += breathe * 0.7; p.chest.z += breathe * 0.4
-            p.tailUp += sin(time * 1.7) * 0.14; p.tailCurl += sin(time * 1.7 - 0.9) * 0.1; p.tailSide = sin(time * 1.1) * 0.3
+            p.tailUp += Float(sin(time * 1.7)) * 0.14; p.tailCurl += Float(sin(time * 1.7 - 0.9)) * 0.1; p.tailSide = Float(sin(time * 1.1)) * 0.3
         case .walk: walk(&p)
         case .run: run(&p)
         case .sit: sit(&p)
         case .loading:
             sit(&p)
-            p.headRoll = sin(time * 2.6) * 0.2; p.head.y = -sin(time * 2.6) * 2.5
+            let sway = Float(sin(time * 2.6))
+            p.headRoll = sway * 0.2; p.head.y = -sway * 2.5
         case .sleep:
             if t < 0.45 { sit(&p) } else { loaf(&p) }
         case .wake:
             if t < 0.12 { loaf(&p) } else if t < 0.65 { bow(&p) }
-        case .stretch: if t < 1.1 { bow(&p); p.tailUp += sin(time * 6) * 0.1 }
+        case .stretch: if t < 1.1 { bow(&p); p.tailUp += Float(sin(time * 6)) * 0.1 }
         case .drag:
             walk(&p)
             let hl = p.hl, hr = p.hr
@@ -206,7 +213,7 @@ final class Animator {
             if t < 0.8 {
                 run(&p); p.head.z += 4
             } else if t < 2.15 {
-                let k = sin(time * 9) * 1.5
+                let k = Float(sin(time * 9)) * 1.5
                 p.rollX = .pi * 0.9; p.lift = 2
                 p.hip = V3(-16, 0, 33); p.chest = V3(12, 0, 34); p.head = V3(34, 0, 37); p.headPitch = -0.85; p.headYaw = 0.35 * viewSide
                 p.fl = V3(14 + k, 8, 1); p.fr = V3(10 - k, -8, 1); p.hl = V3(-20 - k, 8, 1); p.hr = V3(-16 + k, -8, 1)
@@ -235,7 +242,8 @@ final class Animator {
             let k = smooth(t / 0.12) * (1 - smooth((t - 0.8) / 0.25))
             p.squash = 0.07 * k; p.headPitch = 0.24 + 0.3 * k; p.head.z += 3 * k; p.mouth = k; p.earBack = 0.35 * k
         case .purr:
-            p.head.y = sin(time * 40) * 0.5; p.hip.y = -sin(time * 40) * 0.5; p.headPitch = 0.22
+            let buzz = Float(sin(time * 40)) * 0.5
+            p.head.y = buzz; p.hip.y = -buzz; p.headPitch = 0.22
             let f = phase * 1
             p.fl += foot(f, 3, 4); p.hr += foot(f, 3, 4); p.fr += foot(f + 0.5, 3, 4); p.hl += foot(f + 0.5, 3, 4)
         default: break
@@ -278,14 +286,14 @@ final class Animator {
         p.squash = s * 0.05; p.tailUp = 0.6 + c * 0.2; p.tailCurl = 0.07 + s * 0.05; p.tailWave = 0.16; p.earBack = 0.35; p.hipR = 13.5; p.chestR = 12.5
     }
     private func sit(_ p: inout Pose) {
-        let b = sin(time * 2.1)
+        let b = Float(sin(time * 2.1))
         p.hip = V3(-8, 0, 17); p.chest = V3(4, 0, 38 + b * 0.5); p.head = V3(9, 0, 63 + b * 0.8); p.hipR = 18.5 + b * 0.2; p.chestR = 14.5
         p.fl = V3(12, 5, 5); p.fr = V3(12, -5, 5); p.hl = V3(5, 11, 5); p.hr = V3(5, -11, 5)
-        p.tailBase = V3(-13, 0, -10); p.tailUp = -0.1; p.tailCurl = 0.07 + max(0, sin(time * 1.3)) * 0.09
-        p.tailSide = 0.85 + sin(time * 0.9) * 0.12; p.tailSideCurl = 0.25 + sin(time * 0.9 - 0.8) * 0.07; p.tailWave = 0
+        p.tailBase = V3(-13, 0, -10); p.tailUp = -0.1; p.tailCurl = 0.07 + max(0, Float(sin(time * 1.3))) * 0.09
+        p.tailSide = 0.85 + Float(sin(time * 0.9)) * 0.12; p.tailSideCurl = 0.25 + Float(sin(time * 0.9 - 0.8)) * 0.07; p.tailWave = 0
     }
     private func loaf(_ p: inout Pose) {
-        let b = sin(time * 1.6)
+        let b = Float(sin(time * 1.6))
         p.hip = V3(-12, 0, 15 + b * 0.5); p.chest = V3(6, 0, 14); p.head = V3(17, 3, 20 + b * 0.5); p.hipR = 16 + b * 0.5; p.chestR = 14
         p.fl = V3(14, 7, 5); p.fr = V3(14, -7, 5); p.hl = V3(-6, 11, 5); p.hr = V3(-6, -11, 5)
         p.headPitch = 0.1; p.headRoll = 0.13; p.tailBase = V3(-13, 0, -9); p.tailUp = 0; p.tailCurl = 0; p.tailSide = 1; p.tailSideCurl = 0.42; p.tailWave = 0

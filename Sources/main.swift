@@ -6,10 +6,13 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
     let model = Model()
     var overlay: Overlay!, item: NSStatusItem!, window: NSWindow?
     private var hotKey: EventHotKeyRef?, iconWork: DispatchWorkItem?
+    private var started = false, signals: [DispatchSourceSignal] = []
 
     func applicationDidFinishLaunching(_ n: Notification) {
         let me = Bundle.main.bundleIdentifier ?? ""
         if !me.isEmpty, NSRunningApplication.runningApplications(withBundleIdentifier: me).count > 1 { NSApp.terminate(nil); return }
+        started = true
+        installSignalHandlers()
         overlay = Overlay(); overlay.model = model
         item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         let menu = NSMenu(); menu.delegate = self; item.menu = menu
@@ -20,7 +23,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
         }
         refreshIcons(); registerHotKey(); buildMainMenu()
         if CommandLine.arguments.contains("--selftest") { SelfTest.run(overlay, model) ; return }
-        if let i = CommandLine.arguments.firstIndex(of: "--film") { openStudio(); SelfTest.film(self, CommandLine.arguments[i + 1]); return }
+        if let i = CommandLine.arguments.firstIndex(of: "--film"), CommandLine.arguments.count > i + 1 { openStudio(); SelfTest.film(self, CommandLine.arguments[i + 1]); return }
         if model.enabled { overlay.start() }
         let login = NSAppleEventManager.shared().currentAppleEvent?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
         if !login, !CommandLine.arguments.contains("--background") { openStudio() }
@@ -29,7 +32,16 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
             DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { SelfTest.snap(self.window!.windowNumber, p); print("arrow visible:", SystemPointer.visible); NSApp.terminate(nil) }
         }
     }
-    func applicationWillTerminate(_ n: Notification) { model.save(); overlay?.stop() }
+    func applicationWillTerminate(_ n: Notification) { guard started else { return }; model.save(); overlay?.stop() }
+    private func installSignalHandlers() {
+        for sig in [SIGTERM, SIGINT] {
+            signal(sig, SIG_IGN)
+            let src = DispatchSource.makeSignalSource(signal: sig, queue: .main)
+            src.setEventHandler { NSApp.terminate(nil) }
+            src.resume()
+            signals.append(src)
+        }
+    }
     func applicationShouldHandleReopen(_ a: NSApplication, hasVisibleWindows f: Bool) -> Bool { openStudio(); return true }
 
     /// The menu bar and Dock icons follow the chosen style.
@@ -110,7 +122,7 @@ final class App: NSObject, NSApplicationDelegate, NSWindowDelegate, NSMenuDelega
 let args = CommandLine.arguments
 if let i = args.firstIndex(of: "--sheet"), args.count > i + 1 { Still.sheet(args[i + 1]); exit(0) }
 if let i = args.firstIndex(of: "--heroes"), args.count > i + 1 { Still.heroes(args[i + 1]); exit(0) }
-if let i = args.firstIndex(of: "--icon"), args.count > i + 2 { if let g = Still.appIcon(Style.builtins[0], px: Int(args[i + 1])!) { Still.png(g, args[i + 2]) }; exit(0) }
+if let i = args.firstIndex(of: "--icon"), args.count > i + 2 { if let px = Int(args[i + 1]), let g = Still.appIcon(Style.builtins[0], px: px) { Still.png(g, args[i + 2]) }; exit(0) }
 if args.contains("--logictest") { exit(SelfTest.logic() ? 0 : 1) }
 let app = NSApplication.shared, delegate = App()
 app.delegate = delegate

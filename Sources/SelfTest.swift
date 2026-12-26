@@ -61,7 +61,70 @@ enum SelfTest {
             check("editing a built-in makes one copy", a.custom.count == 1 && a.current.name == "Blue" && Style.builtins[1].fur == "F08C2E")
             a.save(); let b = Model(); check("custom style survives a restart", b.custom == a.custom && b.current == a.current)
             b.remove(b.current); check("delete falls back to Midnight", b.custom.isEmpty && b.current.id == "midnight")
+            var clampStyle = Style(id: "keep-me", name: "Keep"); clampStyle.head = 99; clampStyle.chub = -3
+            if let goodJSON = String(data: (try? JSONEncoder().encode(clampStyle)) ?? Data(), encoding: .utf8) {
+                let mixed = "[\(goodJSON),{\"id\":\"broken\",\"animal\":\"dragon\"}]"
+                try? Data(mixed.utf8).write(to: Store.folder.appendingPathComponent("styles.json"), options: .atomic)
+                let loaded = Model()
+                check("partial styles.json keeps valid entries and clamps floats",
+                      loaded.custom.count == 1 && loaded.custom[0].id == "keep-me" && loaded.custom[0].head == 1.25 && loaded.custom[0].chub == 0.8)
+                if let first = loaded.custom.first { loaded.remove(first) }
+                loaded.save()
+            }
+            if let td = UserDefaults(suiteName: "local.catcursor.test") {
+                let oldVals = (td.object(forKey: "size"), td.object(forKey: "opacity"), td.object(forKey: "soundVolume"))
+                td.set(-10.0, forKey: "size"); td.set(0.0, forKey: "opacity"); td.set(-1.0, forKey: "soundVolume")
+                let low = Model()
+                check("defaults clamp low out-of-range values", low.size == 36 && low.opacity == 0.3 && low.soundVolume == 0.05)
+                td.set(999.0, forKey: "size"); td.set(5.0, forKey: "opacity"); td.set(5.0, forKey: "soundVolume")
+                let high = Model()
+                check("defaults clamp high out-of-range values", high.size == 150 && high.opacity == 1 && high.soundVolume == 1)
+                for (k, v) in [("size", oldVals.0), ("opacity", oldVals.1), ("soundVolume", oldVals.2)] {
+                    if let v { td.set(v, forKey: k) } else { td.removeObject(forKey: k) }
+                }
+            }
         }
+        // Hardening regressions
+        f = fresh()
+        for bad in [0.0, -0.05, Double.nan, Double.infinity, 3600.0] {
+            f.step(bad, at(620, 540)); f.anim.step(Float(bad))
+        }
+        f.step(1 / 60, at(.nan, 500))
+        var sp = Pose(), sv = Pose.still
+        Pose.spring(&sp, &sv, Pose(), 20, .nan); Pose.spring(&sp, &sv, Pose(), 20, 3600)
+        let hp = f.anim.pose.head
+        check("guards invalid dt and pointer",
+              f.pos.x.isFinite && f.pos.y.isFinite && f.anim.heading.isFinite && hp.x.isFinite && hp.y.isFinite && hp.z.isFinite && simd_length(hp) < 95 && sp.head.x.isFinite)
+        let hi = Animator(); hi.seek(131072); let t0 = hi.time
+        for _ in 0..<120 { hi.step(1 / 120) }
+        let adv1 = hi.time - t0
+        hi.seek(262144); let t1 = hi.time
+        for _ in 0..<120 { hi.step(1 / 120) }
+        let adv2 = hi.time - t1
+        check("high-uptime animator time advances", abs(adv1 - 1) < 0.01 && abs(adv2 - 1) < 0.01 && hi.shaderTime.isFinite, "\(adv1), \(adv2)")
+        let pa = Animator(); pa.heading = -0.8; pa.play(.purr, restart: true)
+        for _ in 0..<60 { pa.step(1 / 60) }
+        let beforeInt = wrapAngle(pa.heading + pa.spin)
+        pa.play(.leftPaw, restart: true)
+        let afterInt = wrapAngle(pa.heading + pa.spin)
+        check("purr interrupt keeps heading continuous", abs(wrapAngle(afterInt - beforeInt)) < 0.01, "\(beforeInt) -> \(afterInt)")
+        f = fresh()
+        _ = run(0.6, f) { t, i in var m = at(500 + 180 * t, 500); m.right = true; m.rightClicks = i == 0 ? 1 : 0; return m }
+        check("right-button drag exits rightPaw", f.anim.act != .rightPaw && (f.anim.act == .walk || f.anim.act == .run), f.anim.act.rawValue)
+        f = fresh()
+        _ = run(0.6, f) { t, i in var m = at(500 + 180 * t, 500); m.other = true; m.otherClicks = i == 0 ? 1 : 0; return m }
+        check("middle-button drag exits bothPaws", f.anim.act != .bothPaws && (f.anim.act == .walk || f.anim.act == .run), f.anim.act.rawValue)
+        var badStyle = Style(id: "bad-floats", name: "Bad")
+        badStyle.head = -5; badStyle.chub = 0; badStyle.eyeSize = .nan; badStyle.pupilSize = 9
+        badStyle.ears = -1; badStyle.tail = 0; badStyle.fluff = .infinity; badStyle.outlineWidth = -2
+        let cleanStyle = badStyle.sanitized()
+        check("style float clamping",
+              cleanStyle.head == 0.8 && cleanStyle.chub == 0.8 && cleanStyle.eyeSize == 1 && cleanStyle.pupilSize == 0.95 &&
+              cleanStyle.ears == 0.5 && cleanStyle.tail == 0.4 && cleanStyle.fluff == 1 && cleanStyle.outlineWidth == 0)
+        check("model clamp handles non-finite",
+              Model.clamp(.nan, 36...150, fallback: 72) == 72 &&
+              Model.clamp(.infinity, 0.3...1, fallback: 1) == 1 &&
+              Model.clamp(-.infinity, 0.05...1, fallback: 0.5) == 0.5)
         // Heroes
         check("six heroes", Style.builtins.filter { $0.power != .none }.count == 6)
         let old = #"{"pattern":1,"name":"Old","accent":"E5B437","accessory":"collar","fluff":1,"outline":"FAFAF7","ears":1,"word":"MEOW!","head":1,"emoji":"🐸","pupil":"15181C","eye":"F2D24B","accessoryColor":"D8392F","animal":"cat","eyeSize":1,"outlineWidth":1,"fur2":"59626F","pupilSize":0.8,"inner":"C8A3A6","nose":true,"chub":1,"tail":1,"id":"OLD","fur":"8E97A3"}"#

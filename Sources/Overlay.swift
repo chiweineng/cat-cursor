@@ -15,12 +15,14 @@ enum SystemPointer {
     }()
     private static let isVisible: (@convention(c) () -> UInt32)? = dlsym(dlopen(nil, RTLD_NOW), "CGCursorIsVisible").map { unsafeBitCast($0, to: (@convention(c) () -> UInt32).self) }
     static var visible: Bool { (isVisible?() ?? 1) != 0 }
+    static var active: Bool { ready && hidden > 0 }
 
     static func hide() {
         guard ready else { return }
         if hidden == 0 { if CGDisplayHideCursor(CGMainDisplayID()) == .success { hidden = 1 } }
         else if visible {       // macOS brings the arrow back when apps activate: release our hide and take it again
-            CGDisplayShowCursor(CGMainDisplayID()); CGDisplayHideCursor(CGMainDisplayID())
+            CGDisplayShowCursor(CGMainDisplayID())
+            hidden = CGDisplayHideCursor(CGMainDisplayID()) == .success ? 1 : 0
         }
     }
     static func show() { if hidden > 0 { CGDisplayShowCursor(CGMainDisplayID()); hidden = 0 } }
@@ -55,9 +57,11 @@ final class Overlay: NSObject {
     private let win = overlayWindow(CGSize(width: 100, height: 100), level: 2001)
     private let dotWin = overlayWindow(CGSize(width: 96, height: 96), level: 2002)
     private let dot = CALayer(), glyph = CALayer()
+    private var dotHalf: CGFloat = 48
     private var link: CADisplayLink?, before: CFTimeInterval = 0, slow: Double = 0, tick = 0
     private var counts: [UInt32] = [0, 0, 0], keys: UInt32 = 0, typingHidden = false, fade: CGFloat = 1
-    private var scroll: CGFloat = 0, monitors: [Any] = [], volume: Float?, volumeEvent: Float?, busyUntil: CFTimeInterval = 0, menuOpen = false, observers: [NSObjectProtocol] = []
+    private var scroll: CGFloat = 0, monitors: [Any] = [], volume: Float?, volumeEvent: Float?, busyUntil: CFTimeInterval = 0, menuOpen = false
+    private var observers: [NSObjectProtocol] = [], defaultObservers: [NSObjectProtocol] = []
     private var arrowSig = "", glyphSig = ""
     let yarn = Yarn(), power = PowerLayer()
     /// Self-test only: replaces the real mouse.
@@ -73,30 +77,66 @@ final class Overlay: NSObject {
         dot.bounds = CGRect(x: 0, y: 0, width: 9, height: 9); dot.cornerRadius = 4.5; dot.position = CGPoint(x: 48, y: 48)
         dot.borderWidth = 1.5; dot.borderColor = NSColor.white.cgColor; dot.backgroundColor = NSColor(white: 0.25, alpha: 0.95).cgColor
         dot.shadowOpacity = 0.3; dot.shadowRadius = 1.5; dot.shadowOffset = .zero
+        glyph.isHidden = true
         v.layer!.addSublayer(dot); v.layer!.addSublayer(glyph)
     }
 
     func start() {
         guard !running else { return }
-        running = true; before = 0
+        running = true; before = 0; slow = 0
         counts = readCounts(); keys = CGEventSource.counterForEventType(.combinedSessionState, eventType: .keyDown)
-        volume = SystemVolume.read(); arrowSig = Self.signature(NSCursor.arrow)
-        follower.jump(to: CGPoint(x: NSEvent.mouseLocation.x + 60, y: NSEvent.mouseLocation.y + 30))
+        volume = SystemVolume.read(); arrowSig = Self.signature(.arrow); glyphSig = ""
+        let mouse = NSEvent.mouseLocation, k = CGFloat(model.size) / 100
+        let startPos = CGPoint(x: mouse.x + 60, y: mouse.y + 30)
+        follower.size = k; follower.jump(to: startPos)
+        let sz = CGSize(width: CGFloat(canvasW) * k, height: CGFloat(canvasH) * k)
+        let o = CGPoint(x: startPos.x - CGFloat(originU.x) * k, y: startPos.y - CGFloat(originU.y) * k)
+        win.setFrame(CGRect(origin: o, size: sz), display: false)
+        dotWin.alphaValue = 0; dotWin.setFrameOrigin(CGPoint(x: mouse.x - dotHalf, y: mouse.y - dotHalf))
         win.orderFrontRegardless(); dotWin.orderFrontRegardless()
         let onScroll: (NSEvent) -> Void = { [weak self] e in self?.scroll += e.scrollingDeltaY == 0 ? e.scrollingDeltaX : e.scrollingDeltaY }
         if let g = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel, handler: onScroll) { monitors.append(g) }
         if let l = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel, handler: { onScroll($0); return $0 }) { monitors.append(l) }
         let nc = NSWorkspace.shared.notificationCenter
-        observers = [nc.addObserver(forName: NSWorkspace.willLaunchApplicationNotification, object: nil, queue: .main) { [weak self] _ in self?.busyUntil = CACurrentMediaTime() + 12 },
-                     nc.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] _ in self?.busyUntil = min(self?.busyUntil ?? 0, CACurrentMediaTime() + 0.8) }]
+        observers = [
+            nc.addObserver(forName: NSWorkspace.willLaunchApplicationNotification, object: nil, queue: .main) { [weak self] _ in self?.busyUntil = CACurrentMediaTime() + 12 },
+            nc.addObserver(forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main) { [weak self] _ in self?.busyUntil = min(self?.busyUntil ?? 0, CACurrentMediaTime() + 0.8) },
+            nc.addObserver(forName: NSWorkspace.willSleepNotification, object: nil, queue: .main) { [weak self] _ in SystemPointer.show(); self?.before = 0 },
+            nc.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in self?.refreshDisplayLink() },
+            nc.addObserver(forName: NSWorkspace.screensDidWakeNotification, object: nil, queue: .main) { [weak self] _ in self?.refreshDisplayLink() }
+        ]
+        let dc = NotificationCenter.default
+        defaultObservers = [
+            dc.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in self?.refreshDisplayLink() },
+            dc.addObserver(forName: NSWindow.didChangeScreenNotification, object: win, queue: .main) { [weak self] _ in self?.refreshDisplayLink() }
+        ]
         makeLink()
     }
     func stop() {
         guard running else { return }
-        running = false; link?.invalidate(); link = nil
+        running = false; link?.invalidate(); link = nil; before = 0; slow = 0
         monitors.forEach(NSEvent.removeMonitor); monitors = []
         observers.forEach(NSWorkspace.shared.notificationCenter.removeObserver); observers = []
+        defaultObservers.forEach(NotificationCenter.default.removeObserver); defaultObservers = []
+        scroll = 0; volumeEvent = nil; typingHidden = false; fade = 1; menuOpen = false; busyUntil = 0; glyphSig = ""
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        glyph.isHidden = true; dot.isHidden = false; resizeDotWindow(half: 48)
+        CATransaction.commit()
         win.orderOut(nil); dotWin.orderOut(nil); power.hide(); yarn.remove(); SystemPointer.show()
+    }
+    private func refreshDisplayLink() {
+        guard running else { return }
+        before = 0; arrowSig = Self.signature(.arrow); glyphSig = ""
+        makeLink()
+    }
+    private func resizeDotWindow(half: CGFloat) {
+        guard half != dotHalf else { return }
+        let oldHalf = dotHalf
+        dotHalf = half
+        let side = half * 2
+        let center = CGPoint(x: dotWin.frame.origin.x + oldHalf, y: dotWin.frame.origin.y + oldHalf)
+        dotWin.setFrame(CGRect(x: center.x - half, y: center.y - half, width: side, height: side), display: false)
+        dot.position = CGPoint(x: half, y: half)
     }
     private func makeLink() {
         link?.invalidate()
@@ -125,25 +165,43 @@ final class Overlay: NSObject {
         let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
         menuOpen = list.contains { ($0[kCGWindowLayer as String] as? Int) == 101 }
         // Only the arrow is replaced. Text, hand and resize pointers carry meaning, so show those as they are.
-        if model.showDot, let c = NSCursor.currentSystem {
+        if model.hidePointer, let c = NSCursor.currentSystem {
             let sig = Self.signature(c)
             if sig != glyphSig {
                 glyphSig = sig
                 CATransaction.begin(); CATransaction.setDisableActions(true)
-                if sig == arrowSig { glyph.isHidden = true; dot.isHidden = false }
-                else {
-                    var r = CGRect(origin: .zero, size: c.image.size)
+                if sig == arrowSig {
+                    glyph.isHidden = true; dot.isHidden = !model.showDot
+                    resizeDotWindow(half: 48)
+                } else {
+                    let s = c.image.size, hs = c.hotSpot
+                    let need: CGFloat = min(256, max(48, max(abs(hs.x), abs(s.width - hs.x), abs(hs.y), abs(s.height - hs.y)).rounded(.up) + 2))
+                    resizeDotWindow(half: need)
+                    var r = CGRect(origin: .zero, size: s)
                     glyph.contents = c.image.cgImage(forProposedRect: &r, context: nil, hints: [.ctm: NSAffineTransform(transform: AffineTransform(scale: 2))])
-                    glyph.frame = CGRect(x: 48 - c.hotSpot.x, y: 48 - (c.image.size.height - c.hotSpot.y), width: c.image.size.width, height: c.image.size.height)
+                    glyph.frame = CGRect(x: dotHalf - hs.x, y: dotHalf - (s.height - hs.y), width: s.width, height: s.height)
                     glyph.isHidden = false; dot.isHidden = true
                 }
                 CATransaction.commit()
+            } else if glyph.isHidden {
+                let wantDotHidden = !model.showDot
+                if dot.isHidden != wantDotHidden {
+                    CATransaction.begin(); CATransaction.setDisableActions(true)
+                    dot.isHidden = wantDotHidden
+                    CATransaction.commit()
+                }
             }
+        } else if !glyph.isHidden || !glyphSig.isEmpty {
+            glyphSig = ""
+            CATransaction.begin(); CATransaction.setDisableActions(true)
+            glyph.isHidden = true; dot.isHidden = !model.showDot
+            resizeDotWindow(half: 48)
+            CATransaction.commit()
         }
     }
 
     @objc private func frame(_ l: CADisplayLink) {
-        let now = l.timestamp, dt = before == 0 ? 1 / 60.0 : min(0.05, now - before); before = now
+        let now = l.timestamp, dt = before == 0 ? 1 / 60.0 : max(0.001, min(0.05, now - before)); before = now
         tick += 1; slow += dt
         if slow > 0.2 { slow = 0; if script == nil { slowPoll() } }
         var m: MouseSample
@@ -171,16 +229,17 @@ final class Overlay: NSObject {
             win.setFrame(CGRect(x: follower.pos.x - CGFloat(originU.x) * q, y: follower.pos.y - CGFloat(originU.y) * q, width: sz.width * r, height: sz.height * r), display: false)
         } else if win.frame.size != sz { win.setFrame(CGRect(origin: o, size: sz), display: false) }
         else if o != win.frame.origin { win.setFrameOrigin(o) }
-        cat.render(follower.anim, model.current)
+        if win.alphaValue >= 0.01 || script != nil { cat.render(follower.anim, model.current) }
         power.step(dt, model.current, follower, k: q, alpha: win.alphaValue)
 
-        let showDot = model.showDot && model.hidePointer && !typingHidden
+        let pointerHidden = model.hidePointer && SystemPointer.active
+        let showDot = pointerHidden && !typingHidden && (model.showDot || !glyph.isHidden)
         dotWin.alphaValue = showDot ? 1 : 0
-        dotWin.setFrameOrigin(CGPoint(x: m.p.x - 48, y: m.p.y - 48))
+        dotWin.setFrameOrigin(CGPoint(x: m.p.x - dotHalf, y: m.p.y - dotHalf))
         yarn.step(dt, pointer: m.p, held: m.left, catDrag: false)
 
         // Napping costs next to nothing: drop the frame rate when little is happening.
-        let quiet = follower.idle > 1.5 && hypot(follower.pos.x - wasP.x, follower.pos.y - wasP.y) < 0.05 && !yarn.moving && !power.showing
+        let quiet = follower.idle > 1.5 && hypot(follower.pos.x - wasP.x, follower.pos.y - wasP.y) < 0.05 && !yarn.moving
         let want: Float = follower.anim.act == .sleep && follower.idle > 45 ? 15 : (quiet ? 30 : 60)
         if l.preferredFrameRateRange.preferred != want { l.preferredFrameRateRange = CAFrameRateRange(minimum: min(15, want), maximum: want == 60 ? 120 : want, preferred: want) }
     }
@@ -202,15 +261,16 @@ final class Yarn: NSObject {
             let y = YarnView(frame: CGRect(x: 0, y: 0, width: 64, height: 64)); y.owner = self
             w.contentView = y; win = w; view = y
         }
-        c = CGPoint(x: p.x, y: p.y); v = CGVector(dx: .random(in: 380...620) * (Bool.random() ? 1 : -1), dy: .random(in: -300...300))
+        c = CGPoint(x: p.x, y: p.y); lastP = p; grabbed = false
+        v = CGVector(dx: .random(in: 380...620) * (Bool.random() ? 1 : -1), dy: .random(in: -300...300))
         win?.orderFrontRegardless(); place()
     }
-    func remove() { win?.orderOut(nil); win = nil; view = nil }
+    func remove() { win?.orderOut(nil); win = nil; view = nil; grabbed = false; v = .zero }
     func grab() { grabbed = true; v = .zero }
     private func place() { win?.setFrameOrigin(CGPoint(x: c.x - 32, y: c.y - 32)) }
 
     func step(_ dt: Double, pointer p: CGPoint, held: Bool, catDrag: Bool) {
-        guard win != nil else { return }
+        guard win != nil, dt.isFinite, dt > 0 else { return }
         let d = CGFloat(dt), pv = CGVector(dx: (p.x - lastP.x) / d, dy: (p.y - lastP.y) / d); lastP = p
         if grabbed {
             if held {
@@ -223,7 +283,8 @@ final class Yarn: NSObject {
             c.x += v.dx * d; c.y += v.dy * d; spin -= v.dx * d / r
             let f = CGFloat(exp(-1.5 * dt)); v.dx *= f; v.dy *= f
             if hypot(v.dx, v.dy) < 3 { v = .zero }
-            let scr = (NSScreen.screens.first { $0.frame.contains(c) } ?? NSScreen.screens.min { a, b in hypot(a.frame.midX - c.x, a.frame.midY - c.y) < hypot(b.frame.midX - c.x, b.frame.midY - c.y) })?.visibleFrame ?? .zero
+            guard let scr = (NSScreen.screens.first { $0.frame.contains(c) } ?? NSScreen.screens.min { a, b in hypot(a.frame.midX - c.x, a.frame.midY - c.y) < hypot(b.frame.midX - c.x, b.frame.midY - c.y) })?.visibleFrame,
+                  scr.width > 2 * r, scr.height > 2 * r else { return }
             let b = scr.insetBy(dx: r, dy: r)
             if c.x < b.minX { c.x = b.minX; v.dx = abs(v.dx) * 0.7 }; if c.x > b.maxX { c.x = b.maxX; v.dx = -abs(v.dx) * 0.7 }
             if c.y < b.minY { c.y = b.minY; v.dy = abs(v.dy) * 0.7 }; if c.y > b.maxY { c.y = b.maxY; v.dy = -abs(v.dy) * 0.7 }

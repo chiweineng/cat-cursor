@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 
@@ -64,17 +66,84 @@ sealed class Style
         }
         return d;
     }
+    static bool TryParseEnum(Type enumType, object v, out object parsed)
+    {
+        parsed = null;
+        if (v is int || v is long || v is short || v is byte || v is decimal || v is double || v is float)
+        {
+            try
+            {
+                int n = Convert.ToInt32(v, CultureInfo.InvariantCulture);
+                object e = Enum.ToObject(enumType, n);
+                if (Enum.IsDefined(enumType, e)) { parsed = e; return true; }
+            }
+            catch { }
+            return false;
+        }
+        string raw = Convert.ToString(v, CultureInfo.InvariantCulture);
+        if (string.IsNullOrWhiteSpace(raw)) return false;
+        if (int.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out int num))
+        {
+            object e = Enum.ToObject(enumType, num);
+            if (Enum.IsDefined(enumType, e)) { parsed = e; return true; }
+        }
+        foreach (string name in Enum.GetNames(enumType))
+            if (string.Equals(name, raw, StringComparison.OrdinalIgnoreCase)) { parsed = Enum.Parse(enumType, name); return true; }
+        return false;
+    }
+
+    static float ClampFloat(float v, float lo, float hi, float fallback) =>
+        float.IsNaN(v) || float.IsInfinity(v) ? fallback : Math.Max(lo, Math.Min(hi, v));
+
+    static string CleanHex(string hex, string fallback) =>
+        !string.IsNullOrEmpty(hex) && hex.Length == 6 && int.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out _) ? hex : fallback;
+
+    public Style Sanitize()
+    {
+        if (string.IsNullOrWhiteSpace(id)) id = Guid.NewGuid().ToString().ToUpperInvariant();
+        if (name == null) name = "小黑";
+        if (!Enum.IsDefined(typeof(Animal), animal)) animal = Animal.cat;
+        if (!Enum.IsDefined(typeof(Pattern), pattern)) pattern = Pattern.solid;
+        if (!Enum.IsDefined(typeof(Accessory), accessory)) accessory = Accessory.none;
+        fur = CleanHex(fur, "050505");
+        fur2 = CleanHex(fur2, "2A2A2A");
+        eye = CleanHex(eye, "E5B437");
+        pupil = CleanHex(pupil, "050505");
+        outline = CleanHex(outline, "FAFAF7");
+        inner = CleanHex(inner, "161616");
+        accent = CleanHex(accent, "E5B437");
+        accessoryColor = CleanHex(accessoryColor, "D8392F");
+        pupilSize = ClampFloat(pupilSize, 0.15f, 1.0f, 0.68f);
+        eyeSize = ClampFloat(eyeSize, 0.4f, 1.8f, 1f);
+        outlineWidth = ClampFloat(outlineWidth, 0f, 3f, 1f);
+        chub = ClampFloat(chub, 0.6f, 1.8f, 1f);
+        head = ClampFloat(head, 0.6f, 1.8f, 1f);
+        ears = ClampFloat(ears, 0.3f, 2.0f, 1f);
+        tail = ClampFloat(tail, 0.2f, 2.0f, 1f);
+        fluff = ClampFloat(fluff, 0.4f, 3.5f, 1f);
+        if (word == null) word = Word(animal);
+        if (emoji == null) emoji = "\U0001F438";
+        if (string.IsNullOrWhiteSpace(imageFile)) imageFile = null;
+        else imageFile = Path.GetFileName(imageFile);
+        return this;
+    }
+
     public static Style FromJson(IDictionary<string, object> d)
     {
+        if (d == null) return null;
         var s = new Style();
         foreach (var f in Fields)
         {
             if (!d.TryGetValue(f.Name, out var v) || v == null) continue;
-            if (f.FieldType.IsEnum) { var e = Enum.Parse(f.FieldType, Convert.ToString(v)); if (Enum.IsDefined(f.FieldType, e)) f.SetValue(s, e); }
-            else if (f.FieldType == typeof(float)) { var x = Convert.ToSingle(v); if (!float.IsNaN(x) && !float.IsInfinity(x)) f.SetValue(s, x); }
-            else f.SetValue(s, Convert.ChangeType(v, f.FieldType));
+            try
+            {
+                if (f.FieldType.IsEnum) { if (TryParseEnum(f.FieldType, v, out var e)) f.SetValue(s, e); }
+                else if (f.FieldType == typeof(float)) { var x = Convert.ToSingle(v, CultureInfo.InvariantCulture); if (!float.IsNaN(x) && !float.IsInfinity(x)) f.SetValue(s, x); }
+                else f.SetValue(s, Convert.ChangeType(v, f.FieldType, CultureInfo.InvariantCulture));
+            }
+            catch (Exception e) when (e is FormatException || e is InvalidCastException || e is OverflowException || e is ArgumentException) { }
         }
-        return s;
+        return s.Sanitize();
     }
 
     static readonly Random R = new Random();

@@ -228,14 +228,14 @@ struct StageView: NSViewRepresentable {
         required init?(coder: NSCoder) { fatalError() }
         override func layout() { super.layout(); cat.frame = bounds; sparks.frame = bounds }
         override func viewDidMoveToWindow() {
-            link?.invalidate(); link = nil
+            link?.invalidate(); link = nil; last = 0
             if window != nil { link = displayLink(target: self, selector: #selector(tick(_:))); link?.add(to: .main, forMode: .common) }
         }
         override func mouseDragged(with e: NSEvent) { stage.anim.heading = wrapAngle(stage.anim.heading + Float(e.deltaX) * 0.014) }
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
         override var mouseDownCanMoveWindow: Bool { false }
         @objc func tick(_ l: CADisplayLink) {
-            let dt = last == 0 ? 1 / 60.0 : min(0.05, l.timestamp - last); last = l.timestamp
+            let now = l.timestamp, dt = last == 0 ? 1 / 60.0 : max(0.001, min(0.05, now - last)); last = now
             stage.anim.gait = stage.gait
             if stage.anim.finished { stage.anim.play(stage.act, restart: true) }
             stage.anim.step(Float(dt)); cat.render(stage.anim, model.current, bones: stage.bones)

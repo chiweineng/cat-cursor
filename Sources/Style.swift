@@ -91,6 +91,23 @@ struct Style: Codable, Identifiable, Equatable {
     ]
     var isBuiltin: Bool { Style.builtins.contains { $0.id == id } }
 
+    private static func clamp(_ v: Float, _ r: ClosedRange<Float>, fallback: Float) -> Float {
+        v.isFinite ? min(max(v, r.lowerBound), r.upperBound) : fallback
+    }
+
+    func sanitized() -> Style {
+        var s = self
+        s.pupilSize = Self.clamp(s.pupilSize, 0.3...0.95, fallback: 0.68)
+        s.eyeSize = Self.clamp(s.eyeSize, 0.6...1.4, fallback: 1)
+        s.outlineWidth = Self.clamp(s.outlineWidth, 0...2, fallback: 1)
+        s.chub = Self.clamp(s.chub, 0.8...1.35, fallback: 1)
+        s.head = Self.clamp(s.head, 0.8...1.25, fallback: 1)
+        s.ears = Self.clamp(s.ears, 0.5...1.5, fallback: 1)
+        s.tail = Self.clamp(s.tail, 0.4...1.3, fallback: 1)
+        s.fluff = Self.clamp(s.fluff, 0.8...3, fallback: 1)
+        return s
+    }
+
     static func random() -> Style {
         func hex(_ h: CGFloat, _ s: CGFloat, _ b: CGFloat) -> String { NSColor(hue: h.truncatingRemainder(dividingBy: 1), saturation: s, brightness: b, alpha: 1).hex }
         var s = Style()

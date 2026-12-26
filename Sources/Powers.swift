@@ -30,6 +30,8 @@ final class Powers {
 
     /// `feet` is where the hero stands, `k` points per rig unit, `drift` moves everything (the preview runs on the spot).
     func step(_ dt: Double, _ power: Power, style s: Style, feet: CGPoint, k: CGFloat, act: Act, cue: Act?, paw: CGPoint, drift: CGVector = .zero, quiet: Bool = false) {
+        guard dt.isFinite, dt > 0 else { return }
+        let dt = min(dt, 0.05), k = max(0.05, k)
         if power != kind { clear(); kind = power }
         clock += dt
         let d = CGFloat(dt), main = Self.c(s.accent), second = Self.c(s.accessoryColor)
@@ -257,7 +259,9 @@ final class PowerLayer {
         let a = f.anim, h = CGFloat(a.heading), paw = CGPoint(x: f.pos.x + cos(h) * 33 * k, y: f.pos.y + sin(h) * 33 * 0.42 * k)
         powers.step(dt, s.animal == .picture ? .none : s.power, style: s, feet: f.pos, k: k, act: a.act, cue: f.cue, paw: paw, quiet: alpha < 0.5)
         if powers.empty { if showing { showing = false; win.orderOut(nil) }; return }
-        guard let scr = NSScreen.screens.first(where: { $0.frame.contains(f.pos) }) ?? (showing ? nil : NSScreen.main) else { return }
+        guard let scr = NSScreen.screens.first(where: { $0.frame.contains(f.pos) })
+            ?? NSScreen.screens.min(by: { hypot($0.frame.midX - f.pos.x, $0.frame.midY - f.pos.y) < hypot($1.frame.midX - f.pos.x, $1.frame.midY - f.pos.y) })
+            else { return }
         if win.frame != scr.frame { win.setFrame(scr.frame, display: false) }
         win.alphaValue = alpha; view.show(powers.sparks(s, k: k), scr.frame)
         if !showing { showing = true; win.orderFrontRegardless() }

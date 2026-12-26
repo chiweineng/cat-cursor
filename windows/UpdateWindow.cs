@@ -26,12 +26,13 @@ sealed class UpdateWindow : Window
         UiTheme.ApplyWindowChrome(this, p);
         Resources = UiTheme.BuildResources(p);
 
-        if (owner != null && owner.IsVisible) { Owner = owner; WindowStartupLocation = WindowStartupLocation.CenterOwner; }
+        bool hasVisibleOwner = owner != null && owner.IsVisible && owner.WindowState != WindowState.Minimized;
+        if (hasVisibleOwner) { Owner = owner; WindowStartupLocation = WindowStartupLocation.CenterOwner; }
         else WindowStartupLocation = WindowStartupLocation.CenterScreen;
 
         Title = mandatory ? "需要更新才能继续使用" : "发现新版本";
         Width = 510; Height = 430; MinWidth = 430; MinHeight = 360;
-        ShowInTaskbar = owner == null || !owner.IsVisible;
+        ShowInTaskbar = !hasVisibleOwner;
 
         string currentText = (currentVersion ?? UpdateProtocol.CurrentVersion).ToString(3);
 

@@ -27,6 +27,8 @@ sealed class Studio : Window
     readonly UpdateController updater;
     readonly Func<bool> hasYarn;
     readonly Action toggleYarn;
+    readonly Action<Action> unsubscribeYarn;
+    readonly Action yarnHandler;
     readonly Animator anim = new Animator();
     Act act = Act.idle;
     bool bones, filling, localYarn;
@@ -50,22 +52,23 @@ sealed class Studio : Window
     TimeSpan last;
     string shown = "", listed = "", form = "";
 
-    public Studio(Model m, int firstTab = 0, UpdateController updater = null, Func<bool> hasYarn = null, Action toggleYarn = null)
+    public Studio(Model m, int firstTab = 0, UpdateController updater = null, Func<bool> hasYarn = null, Action toggleYarn = null, Action<Action> subscribeYarn = null, Action<Action> unsubscribeYarn = null)
     {
         model = m;
         this.updater = updater;
         this.hasYarn = hasYarn;
         this.toggleYarn = toggleYarn;
+        this.unsubscribeYarn = unsubscribeYarn;
+        yarnHandler = () => Dispatcher.BeginInvoke(new Action(RefreshYarnButton));
         tab = firstTab;
 
         Title = "猫咪光标";
-        Width = 1000;
-        Height = 770;
-        MinWidth = 900;
-        MinHeight = 710;
+        var work = SystemParameters.WorkArea;
+        MinWidth = 760;
+        MinHeight = 560;
+        Width = Math.Min(1000, Math.Max(MinWidth, work.Width - 24));
+        Height = Math.Min(770, Math.Max(MinHeight, work.Height - 24));
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        MaxHeight = SystemParameters.WorkArea.Height;
-        MaxWidth = Math.Max(1020, SystemParameters.WorkArea.Width);
 
         BuildLayout();
         Play(Act.idle);
@@ -75,6 +78,7 @@ sealed class Studio : Window
         model.Changed += Refresh;
         model.Toggled += Refresh;
         model.ThemeChanged += OnThemeChanged;
+        subscribeYarn?.Invoke(yarnHandler);
         if (updater != null) updater.StatusChanged += RefreshUpdateUi;
         CompositionTarget.Rendering += Tick;
         Closed += (o, e) =>
@@ -82,6 +86,7 @@ sealed class Studio : Window
             model.Changed -= Refresh;
             model.Toggled -= Refresh;
             model.ThemeChanged -= OnThemeChanged;
+            this.unsubscribeYarn?.Invoke(yarnHandler);
             if (updater != null) updater.StatusChanged -= RefreshUpdateUi;
             CompositionTarget.Rendering -= Tick;
             canvas?.Dispose();
@@ -237,8 +242,8 @@ sealed class Studio : Window
         bottomHintDock.Children.Add(dragHint);
         bottomHintDock.Children.Add(stageTurnReadout);
 
-        var stageGrid = new Grid { Height = 326 };
-        stageGrid.Children.Add(view);
+        var stageGrid = new Grid { MinHeight = 190 };
+        stageGrid.Children.Add(new Viewbox { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Child = view });
         stageGrid.Children.Add(topLeftBadges);
         stageGrid.Children.Add(boneBtn);
         stageGrid.Children.Add(bottomHintDock);
@@ -523,10 +528,10 @@ sealed class Studio : Window
         return "pet";
     }
 
-    void RefreshFilters(List<Style> all)
+    void RefreshFilters(List<Style> all, int customCount)
     {
         if (filterBar == null) return;
-        if (catFilter == "custom" && model.custom.Count == 0) catFilter = "all";
+        if (catFilter == "custom" && customCount == 0) catFilter = "all";
         filterBar.Children.Clear();
         var items = new List<(string id, string label)>
         {
@@ -535,7 +540,7 @@ sealed class Studio : Window
             ("pet", "萌宠"),
             ("sticker", "贴纸")
         };
-        if (model.custom.Count > 0) items.Add(("custom", $"我的 {model.custom.Count}"));
+        if (customCount > 0) items.Add(("custom", $"我的 {customCount}"));
 
         foreach (var item in items)
         {
@@ -574,8 +579,9 @@ sealed class Studio : Window
             badge.Source = Source(Still.Head(s, 64));
         }
 
-        var list = model.custom.AsEnumerable().Reverse().Concat(Skin.Builtins).ToList();
-        RefreshFilters(list);
+        var customSnap = model.CustomSnapshot();
+        var list = customSnap.Reverse().Concat(Skin.Builtins).ToList();
+        RefreshFilters(list, customSnap.Length);
         var shownList = list.Where(x => catFilter == "all" || (catFilter == "custom" ? !x.IsBuiltin : CategoryOf(x) == catFilter)).ToList();
         string now = P.Dark + "|" + catFilter + "|" + s.id + "|" + string.Join("\n", shownList.Select(x => x.Key));
 
@@ -637,7 +643,7 @@ sealed class Studio : Window
     void Fill()
     {
         var s = model.Current;
-        string need = tab == 1 ? ("cursor|" + P.Dark) : $"{P.Dark} {s.IsBuiltin} {s.animal} {s.pattern == Pattern.solid} {s.accessory == Accessory.none}";
+        string need = tab == 1 ? ("cursor|" + P.Dark) : $"{P.Dark} {s.animal} {s.pattern == Pattern.solid} {s.accessory == Accessory.none}";
         if (need != form)
         {
             form = need;
@@ -781,18 +787,17 @@ sealed class Studio : Window
     void StyleForm(Style s)
     {
         Words("名称", x => x.name, (x, v) => x.name = v);
-        if (s.IsBuiltin)
+        var tipRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+        tipRow.Children.Add(Glyph("M 7,1.5 A 5.5,5.5 0 1 1 6.99,1.5 Z M 7,6 V 9.5 M 7,4 V 4.3", P.AccentInk, 13));
+        tipRow.Children.Add(new TextBlock { Text = "修改任意项将自动另存为你的专属样式", FontSize = 12, Foreground = P.AccentInk, Margin = new Thickness(6, 0, 0, 0), TextWrapping = TextWrapping.Wrap });
+        var tipBox = new Border
         {
-            var tipRow = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
-            tipRow.Children.Add(Glyph("M 7,1.5 A 5.5,5.5 0 1 1 6.99,1.5 Z M 7,6 V 9.5 M 7,4 V 4.3", P.AccentInk, 13));
-            tipRow.Children.Add(new TextBlock { Text = "修改任意项将自动另存为你的专属样式", FontSize = 12, Foreground = P.AccentInk, Margin = new Thickness(6, 0, 0, 0), TextWrapping = TextWrapping.Wrap });
-            side.Children.Add(new Border
-            {
-                Background = P.AccentSoft, CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(10, 7, 10, 7), Margin = new Thickness(0, 0, 0, 10),
-                Child = tipRow
-            });
-        }
+            Background = P.AccentSoft, CornerRadius = new CornerRadius(8),
+            Padding = new Thickness(10, 7, 10, 7), Margin = new Thickness(0, 0, 0, 10),
+            Child = tipRow
+        };
+        updates.Add(x => tipBox.Visibility = x.IsBuiltin ? Visibility.Visible : Visibility.Collapsed);
+        side.Children.Add(tipBox);
         Pick("角色类型", Skin.AnimalLabels, x => (int)x.animal, (x, i) =>
         {
             var a = (Animal)i;
@@ -872,7 +877,7 @@ sealed class Studio : Window
         var d = new Microsoft.Win32.OpenFileDialog { Title = "请选择一张图片（透明背景的 PNG 效果最佳）", Filter = "图片文件|*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.tif;*.tiff" };
         if (d.ShowDialog(this) != true) return;
         try { using (System.Drawing.Image.FromFile(d.FileName)) { } model.UsePicture(d.FileName); }
-        catch (Exception e) when (e is OutOfMemoryException || e is System.IO.IOException || e is UnauthorizedAccessException)
+        catch (Exception e) when (e is OutOfMemoryException || e is System.IO.IOException || e is UnauthorizedAccessException || e is ArgumentException)
         {
             System.Windows.MessageBox.Show(this, "无法打开该图片，请尝试 PNG 或 JPEG 格式。", "猫咪光标");
         }
